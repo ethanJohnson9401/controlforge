@@ -1,6 +1,6 @@
 # ControlForge
 
-An open-source Structured Text compiler and embedded control-system development toolkit written in Go.
+An source-available Structured Text compiler and embedded control-system development toolkit written in Go.
 
 ## Overview
 
@@ -68,3 +68,23 @@ go test ./...
 ControlForge is currently in early development. Full IEC 61131-3 compliance is not currently supported.
 
 Generated firmware is intended for educational and prototyping applications, not safety-critical industrial control systems.
+## Licensing
+
+ControlForge is source-available software licensed under the
+PolyForm Noncommercial License 1.0.0, except where explicitly
+stated otherwise.
+
+- Noncommercial and educational use is permitted according
+  to the license.
+- Commercial use outside the license's permissions requires
+  separate authorization.
+- Users retain rights to their original programs.
+- Embedded runtime code and firmware templates are intended
+  to be separately licensed under MIT.
+- No per-device royalties are imposed on firmware generated
+  through authorized use.
+
+See [LICENSE](LICENSE), [LICENSING.md](LICENSING.md),
+and [NOTICE](NOTICE) for details.
+
+Copyright (c) 2026 Ethan Johnson.

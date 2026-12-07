@@ -1,0 +1,22 @@
+# JetBrains IDE
+.idea/
+
+# Build artifacts
+/bin/
+/build/
+/dist/
+/generated/
+
+# Go artifacts
+*.exe
+*.test
+coverage.out
+coverage.html
+
+# Environment variables
+.env
+.env.local
+
+# Operating system files
+.DS_Store
+Thumbs.db

@@ -264,3 +264,126 @@ func TestReadIdentifier(t *testing.T) {
 		}
 	}
 }
+
+func TestReadSymbol(t *testing.T) {
+	tests := []struct {
+		source   string
+		expected Token
+		position int
+		current  rune
+	}{
+		{":=", Token{TokenAssign, ":=", 1, 1}, 2, eofRune},
+		{":=;", Token{TokenAssign, ":=", 1, 1}, 2, ';'},
+		{":BOOL", Token{TokenColon, ":", 1, 1}, 1, 'B'},
+		{":", Token{TokenColon, ":", 1, 1}, 1, eofRune},
+		{";", Token{TokenSemicolon, ";", 1, 1}, 1, eofRune},
+		{"(", Token{TokenLeftParen, "(", 1, 1}, 1, eofRune},
+		{")", Token{TokenRightParen, ")", 1, 1}, 1, eofRune},
+		{"@", Token{TokenIllegal, "@", 1, 1}, 1, eofRune},
+		{"=", Token{TokenIllegal, "=", 1, 1}, 1, eofRune},
+		{"é", Token{TokenIllegal, "é", 1, 1}, 1, eofRune},
+		{"", Token{TokenEOF, "", 1, 1}, 0, eofRune},
+	}
+
+	for _, test := range tests {
+		// Initialize the lexer.
+		l := New(test.source)
+		// Extract the symbol.
+		token := l.readSymbol()
+		// Compare the returned token.
+		if token != test.expected {
+			t.Errorf(`source %q: expected %q, got %q`, test.source, test.expected, token)
+		}
+		// Verify the resulting position.
+		if l.position != test.position {
+			t.Errorf(`source %q: expected %d, got %d`, test.source, test.position, l.position)
+		}
+		// Verify the current rune.
+		if l.current() != test.current {
+			t.Errorf(`source %q: expected %q, got %q`, test.source, test.current, l.current())
+		}
+	}
+}
+
+func TestNextToken(t *testing.T) {
+	tests := []struct {
+		source   string
+		expected []Token
+	}{
+		{
+			`Motor := TRUE;`,
+			[]Token{
+				{TokenIdentifier, "Motor", 1, 1},
+				{TokenAssign, ":=", 1, 7},
+				{TokenTrue, "TRUE", 1, 10},
+				{TokenSemicolon, ";", 1, 14},
+				{TokenEOF, "", 1, 15},
+			},
+		},
+		{
+			`Button: BOOL;`,
+			[]Token{
+				{TokenIdentifier, "Button", 1, 1},
+				{TokenColon, ":", 1, 7},
+				{TokenBool, "BOOL", 1, 9},
+				{TokenSemicolon, ";", 1, 13},
+				{TokenEOF, "", 1, 14},
+			},
+		},
+		{
+			"PROGRAM Demo\nEND_PROGRAM",
+			[]Token{
+				{TokenProgram, "PROGRAM", 1, 1},
+				{TokenIdentifier, "Demo", 1, 9},
+				{TokenEndProgram, "END_PROGRAM", 2, 1},
+				{TokenEOF, "", 2, 12},
+			},
+		},
+		{
+			`(A and NOT B)`,
+			[]Token{
+				{TokenLeftParen, "(", 1, 1},
+				{TokenIdentifier, "A", 1, 2},
+				{TokenAnd, "and", 1, 4},
+				{TokenNot, "NOT", 1, 8},
+				{TokenIdentifier, "B", 1, 12},
+				{TokenRightParen, ")", 1, 13},
+				{TokenEOF, "", 1, 14},
+			},
+		},
+		{
+			"@A",
+			[]Token{
+				{TokenIllegal, "@", 1, 1},
+				{TokenIdentifier, "A", 1, 2},
+				{TokenEOF, "", 1, 3},
+			},
+		},
+		{
+			"",
+			[]Token{
+				{TokenEOF, "", 1, 1},
+			},
+		},
+		{
+			" \n\t",
+			[]Token{
+				{TokenEOF, "", 2, 2},
+			},
+		},
+	}
+
+	for _, test := range tests {
+		// Initialize a new lexer here.
+		l := New(test.source)
+
+		for i, expected := range test.expected {
+			// Retrieve the next token.
+			token := l.NextToken()
+			// Compare actual and expected tokens.
+			if token != expected {
+				t.Errorf("source %q: token %d: expected %v, got %v", test.source, i, expected, token)
+			}
+		}
+	}
+}

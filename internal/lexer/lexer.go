@@ -63,6 +63,78 @@ func (l *Lexer) readIdentifier() string {
 	return string(l.source[start:l.position])
 }
 
+func (l *Lexer) readSymbol() Token {
+	startLine := l.line
+	startColumn := l.column
+
+	literal := string(l.current())
+	tokenType := TokenIllegal
+
+	switch l.current() {
+	case ':':
+		if l.peek() == '=' {
+			tokenType = TokenAssign
+			literal = ":="
+		} else {
+			tokenType = TokenColon
+		}
+
+	case ';':
+		tokenType = TokenSemicolon
+
+	case '(':
+		tokenType = TokenLeftParen
+
+	case ')':
+		tokenType = TokenRightParen
+
+	case eofRune:
+		tokenType = TokenEOF
+		literal = ""
+	}
+
+	if tokenType == TokenAssign {
+		l.advance()
+		l.advance()
+	} else if tokenType != TokenEOF {
+		l.advance()
+	}
+
+	return Token{
+		Type:    tokenType,
+		Literal: literal,
+		Line:    startLine,
+		Column:  startColumn,
+	}
+
+}
+
+func (l *Lexer) NextToken() Token {
+	// Skip whitespace.
+	l.skipWhitespace()
+	// Check whether the current rune starts an identifier.
+	if isIdentifierStart(l.current()) {
+		// If so, capture its starting location,
+		// extract its literal, classify it and return a token.
+		startLine := l.line
+		startColumn := l.column
+
+		literal := l.readIdentifier()
+
+		tokenType := LookupIdentifier(literal)
+
+		return Token{
+			Type:    tokenType,
+			Literal: literal,
+			Line:    startLine,
+			Column:  startColumn,
+		}
+	}
+	// Otherwise, delegate to readSymbol().
+
+	return l.readSymbol()
+}
+
 func isLetter(ch rune) bool {
 	return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')
 }

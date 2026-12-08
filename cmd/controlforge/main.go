@@ -3,6 +3,8 @@ package main
 import (
 	"fmt"
 	"os"
+
+	"github.com/ethanJohnson9401/controlforge/internal/lexer"
 )
 
 const (
@@ -30,6 +32,7 @@ func printHelp() {
 	fmt.Println("  help            Display available commands")
 	fmt.Println("  version         Display the current version")
 	fmt.Println("  check <file>    Display source contents and byte count")
+	fmt.Println("  tokens <file>   Display lexical tokens")
 }
 
 func readSourceFile(path string) (string, error) {
@@ -63,6 +66,38 @@ func checkCommand(args []string) {
 
 }
 
+func printTokens(source string) {
+	// Initialize the lexer.
+	l := lexer.New(source)
+
+	for {
+		// Repeatedly retrieve tokens.
+		token := l.NextToken()
+		// Print each token.
+		fmt.Println(token)
+		// Stop after printing EOF.
+		if token.Type == lexer.TokenEOF {
+			break
+		}
+	}
+}
+
+func tokensCommand(args []string) {
+	if len(args) != 1 {
+		fmt.Fprintln(os.Stderr, "Usage: controlforge tokens <file>")
+		os.Exit(2)
+	}
+
+	source, err := readSourceFile(args[0])
+
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+
+	printTokens(source)
+}
+
 func main() {
 
 	if len(os.Args) == 1 {
@@ -79,6 +114,9 @@ func main() {
 
 	case "check":
 		checkCommand(os.Args[2:])
+
+	case "tokens":
+		tokensCommand(os.Args[2:])
 
 	default:
 		fmt.Fprintf(os.Stderr, "Error: unknown command '%s'\n", os.Args[1])

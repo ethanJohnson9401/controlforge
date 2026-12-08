@@ -1,6 +1,9 @@
 package lexer
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
 func TestCharacterClassification(t *testing.T) {
 	tests := []struct {
@@ -46,5 +49,130 @@ func TestCharacterClassification(t *testing.T) {
 		if result := isIdentifierPart(test.input); result != test.identifierPart {
 			t.Errorf(`isIdentifierPart(%q): expected %t, got %t`, test.input, test.identifierPart, result)
 		}
+	}
+}
+
+func TestNew(t *testing.T) {
+	expected := Lexer{
+		source:   []rune("Motor := TRUE;"),
+		position: 0,
+		line:     1,
+		column:   1,
+	}
+
+	l := New(`Motor := TRUE;`)
+
+	if !slices.Equal(l.source, expected.source) {
+		t.Errorf("source: expected %q, got %q", string(expected.source), string(l.source))
+	}
+
+	if l.position != expected.position {
+		t.Errorf("position: expected %d, got %d", expected.position, l.position)
+	}
+
+	if l.line != expected.line {
+		t.Errorf("line: expected %d, got %d", expected.line, l.line)
+	}
+
+	if l.column != expected.column {
+		t.Errorf("column: expected %d, got %d", expected.column, l.column)
+	}
+
+}
+
+func TestCurrent(t *testing.T) {
+	l := New("ABC")
+
+	tests := []struct {
+		position int
+		expected rune
+	}{
+		{0, 'A'},
+		{1, 'B'},
+		{2, 'C'},
+		{3, eofRune},
+		{4, eofRune},
+	}
+
+	for _, test := range tests {
+		l.position = test.position
+		if result := l.current(); result != test.expected {
+			t.Errorf(`current(%d): expected %q, got %q`, test.position, test.expected, result)
+		}
+	}
+
+	emptySource := New("")
+
+	if result := emptySource.current(); result != eofRune {
+		t.Errorf(`current(%d): expected %q, got %q`, emptySource.position, eofRune, result)
+	}
+}
+
+func TestPeek(t *testing.T) {
+	l := New("ABC")
+
+	tests := []struct {
+		position int
+		expected rune
+	}{
+		{0, 'B'},
+		{1, 'C'},
+		{2, eofRune},
+		{3, eofRune},
+	}
+
+	for _, test := range tests {
+		l.position = test.position
+
+		if result := l.peek(); result != test.expected {
+			t.Errorf(`peek(%d): expected %q, got %q`, test.position, test.expected, result)
+		}
+
+		if l.position != test.position {
+			t.Errorf("peek() modified position: expected %d, got %d", test.position, l.position)
+		}
+	}
+
+	emptySource := New("")
+
+	if result := emptySource.peek(); result != eofRune {
+		t.Errorf(`peek(%d): expected %q, got %q`, emptySource.position, eofRune, result)
+	}
+}
+
+func TestAdvance(t *testing.T) {
+	l := New("A\nB")
+
+	tests := []struct {
+		position int
+		line     int
+		column   int
+		expected rune
+	}{
+		{0, 1, 1, 'A'},
+		{1, 1, 2, '\n'},
+		{2, 2, 1, 'B'},
+		{3, 2, 2, eofRune},
+		{3, 2, 2, eofRune},
+	}
+
+	for _, test := range tests {
+		if l.position != test.position {
+			t.Errorf(`position: expected %d, got %d`, test.position, l.position)
+		}
+
+		if l.line != test.line {
+			t.Errorf(`line: expected %d, got %d`, test.line, l.line)
+		}
+
+		if l.column != test.column {
+			t.Errorf(`column: expected %d, got %d`, test.column, l.column)
+		}
+
+		if l.current() != test.expected {
+			t.Errorf(`current: expected %q, got %q`, test.expected, l.current())
+		}
+
+		l.advance()
 	}
 }

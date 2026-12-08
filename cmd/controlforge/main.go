@@ -1,8 +1,53 @@
 package main
 
-import "fmt"
+import (
+	"fmt"
+	"os"
+)
+
+const (
+	name        = "ControlForge"
+	version     = "0.1.0-dev"
+	description = "Structured Text to Arduino Compiler"
+)
+
+func printBanner() {
+	printVersion()
+	fmt.Println(description)
+}
+
+func printVersion() {
+	fmt.Printf("%s v%s\n", name, version)
+}
+
+func printHelp() {
+	printVersion()
+	fmt.Println()
+	fmt.Println("Usage:")
+	fmt.Println("  controlforge <command>")
+	fmt.Println()
+	fmt.Println("Commands:")
+	fmt.Println("  help       Display available commands")
+	fmt.Println("  version    Display the current version")
+}
 
 func main() {
-	fmt.Println("ControlForge v0.1.0-dev")
-	fmt.Println("Structured Text to Arduino Compiler")
+
+	if len(os.Args) == 1 {
+		printBanner() // no args
+		return
+	}
+
+	switch os.Args[1] {
+	case "help":
+		printHelp()
+
+	case "version":
+		printVersion()
+
+	default:
+		fmt.Fprintf(os.Stderr, "Error: unknown command '%s'\n", os.Args[1])
+		os.Exit(2)
+	}
+
 }

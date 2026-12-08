@@ -176,3 +176,91 @@ func TestAdvance(t *testing.T) {
 		l.advance()
 	}
 }
+
+func TestSkipWhitespace(t *testing.T) {
+	tests := []struct {
+		source   string
+		position int
+		line     int
+		column   int
+		expected rune
+	}{
+		{"Motor", 0, 1, 1, 'M'},
+		{"  Motor", 2, 1, 3, 'M'},
+		{"\tMotor", 1, 1, 2, 'M'},
+		{"\nMotor", 1, 2, 1, 'M'},
+		{" \n Motor", 3, 2, 2, 'M'},
+		{"\r\nMotor", 2, 2, 1, 'M'},
+		{"   ", 3, 1, 4, eofRune},
+		{"", 0, 1, 1, eofRune},
+	}
+
+	for _, test := range tests {
+		l := New(test.source)
+
+		l.skipWhitespace()
+
+		if l.position != test.position {
+			t.Errorf(`source %q: position: expected %d, got %d`, test.source, test.position, l.position)
+		}
+
+		if l.line != test.line {
+			t.Errorf(`source %q: line: expected %d, got %d`, test.source, test.line, l.line)
+		}
+
+		if l.column != test.column {
+			t.Errorf(`source %q: column: expected %d, got %d`, test.source, test.column, l.column)
+		}
+
+		if l.current() != test.expected {
+			t.Errorf(`source %q: current: expected %q, got %q`, test.source, test.expected, l.current())
+		}
+	}
+}
+
+func TestReadIdentifier(t *testing.T) {
+	tests := []struct {
+		source   string
+		expected string
+		position int
+		line     int
+		column   int
+		current  rune
+	}{
+		{"Motor", "Motor", 5, 1, 6, eofRune},
+		{"Motor_1;", "Motor_1", 7, 1, 8, ';'},
+		{"TRUE ", "TRUE", 4, 1, 5, ' '},
+		{"END_PROGRAM", "END_PROGRAM", 11, 1, 12, eofRune},
+		{"_Button:", "_Button", 7, 1, 8, ':'},
+		{"LimitSwitch := ", "LimitSwitch", 11, 1, 12, ' '},
+		{"pRoGrAm", "pRoGrAm", 7, 1, 8, eofRune},
+		{"A1B2)", "A1B2", 4, 1, 5, ')'},
+		{"Motor\n", "Motor", 5, 1, 6, '\n'},
+	}
+
+	for _, test := range tests {
+		l := New(test.source)
+
+		id := l.readIdentifier()
+
+		if id != test.expected {
+			t.Errorf(`source %q: expected %q, got %q`, test.source, test.expected, id)
+		}
+
+		if l.position != test.position {
+			t.Errorf(`source %q: expected %d, got %d`, test.source, test.position, l.position)
+		}
+
+		if l.line != test.line {
+			t.Errorf(`source %q: expected %d, got %d`, test.source, test.line, l.line)
+		}
+
+		if l.column != test.column {
+			t.Errorf(`source %q: expected %d, got %d`, test.source, test.column, l.column)
+		}
+
+		if l.current() != test.current {
+			t.Errorf(`source %q: expected %q, got %q`, test.source, test.current, l.current())
+		}
+	}
+}

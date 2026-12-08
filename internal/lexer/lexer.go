@@ -47,6 +47,22 @@ func (l *Lexer) advance() {
 	l.position++
 }
 
+func (l *Lexer) skipWhitespace() {
+	for isWhitespace(l.current()) {
+		l.advance()
+	}
+}
+
+func (l *Lexer) readIdentifier() string {
+	start := l.position
+
+	for isIdentifierPart(l.current()) {
+		l.advance()
+	}
+
+	return string(l.source[start:l.position])
+}
+
 func isLetter(ch rune) bool {
 	return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')
 }

@@ -5,6 +5,7 @@ import (
 	"os"
 
 	"github.com/ethanJohnson9401/controlforge/internal/lexer"
+	"github.com/ethanJohnson9401/controlforge/internal/parser"
 )
 
 const (
@@ -33,6 +34,7 @@ func printHelp() {
 	fmt.Println("  version         Display the current version")
 	fmt.Println("  check <file>    Display source contents and byte count")
 	fmt.Println("  tokens <file>   Display lexical tokens")
+	fmt.Println("  ast <file>      Parse and print the abstract syntax tree")
 }
 
 func readSourceFile(path string) (string, error) {
@@ -98,6 +100,43 @@ func tokensCommand(args []string) {
 	printTokens(source)
 }
 
+func astCommand(args []string) {
+	// Validate the number of arguments.
+	if len(args) != 1 {
+		fmt.Fprintln(os.Stderr, "Usage: controlforge ast <file>")
+		os.Exit(2)
+	}
+	// Read the source file.
+	source, err := readSourceFile(args[0])
+	// Handle file-reading errors.
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	// Initialize the lexer.
+	l := lexer.New(source)
+	// Initialize the parser.
+	p := parser.New(l)
+	// Parse the program.
+	program := p.ParseProgram()
+	// Handle parser diagnostics.
+	if len(p.Errors()) > 0 {
+		for _, message := range p.Errors() {
+			// Print message to stderr.
+			fmt.Fprintln(os.Stderr, message)
+		}
+
+		os.Exit(1)
+	}
+
+	if program == nil {
+		fmt.Fprintln(os.Stderr, "Error: parser returned no program")
+		os.Exit(1)
+	}
+	// Print the AST.
+	fmt.Print(program.String())
+}
+
 func main() {
 
 	if len(os.Args) == 1 {
@@ -117,6 +156,9 @@ func main() {
 
 	case "tokens":
 		tokensCommand(os.Args[2:])
+
+	case "ast":
+		astCommand(os.Args[2:])
 
 	default:
 		fmt.Fprintf(os.Stderr, "Error: unknown command '%s'\n", os.Args[1])

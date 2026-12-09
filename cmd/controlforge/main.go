@@ -6,6 +6,7 @@ import (
 
 	"github.com/ethanJohnson9401/controlforge/internal/lexer"
 	"github.com/ethanJohnson9401/controlforge/internal/parser"
+	"github.com/ethanJohnson9401/controlforge/internal/semantic"
 )
 
 const (
@@ -32,7 +33,7 @@ func printHelp() {
 	fmt.Println("Commands:")
 	fmt.Println("  help            Display available commands")
 	fmt.Println("  version         Display the current version")
-	fmt.Println("  check <file>    Display source contents and byte count")
+	fmt.Println("  check <file>    Validate Structured Text source")
 	fmt.Println("  tokens <file>   Display lexical tokens")
 	fmt.Println("  ast <file>      Parse and print the abstract syntax tree")
 }
@@ -46,26 +47,48 @@ func readSourceFile(path string) (string, error) {
 }
 
 func checkCommand(args []string) {
+	// Validate argument count.
 	if len(args) != 1 {
-		if len(args) > 1 {
-			fmt.Fprintln(os.Stderr, "Error: too many arguments")
-		} else {
-			fmt.Fprintln(os.Stderr, "Error: missing source file path")
-		}
 		fmt.Fprintln(os.Stderr, "Usage: controlforge check <file>")
 		os.Exit(2)
-	} // args checks
-
-	data, err := readSourceFile(args[0])
+	}
+	// Read source file.
+	source, err := readSourceFile(args[0])
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "Error: unable to read '%s': %v\n", args[0], err)
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	// Initialize lexer.
+	l := lexer.New(source)
+	// Initialize parser.
+	p := parser.New(l)
+	// Parse program.
+	program := p.ParseProgram()
+	// Report parser errors and exit if necessary.
+	if len(p.Errors()) != 0 {
+		for _, err := range p.Errors() {
+			fmt.Fprintln(os.Stderr, err)
+		}
 		os.Exit(1)
 	}
 
-	fmt.Printf("Reading: %s\n\n", args[0])
-	fmt.Println(data)
-	fmt.Printf("\nSource size: %d bytes\n", len(data))
-
+	if program == nil {
+		fmt.Fprintln(os.Stderr, "Error: parser returned no program")
+		os.Exit(1)
+	}
+	// Initialize semantic analyzer.
+	a := semantic.New()
+	// Analyze program.
+	valid := a.Analyze(program)
+	// Report semantic errors and exit if necessary.
+	if !valid {
+		for _, err := range a.Errors() {
+			fmt.Fprintln(os.Stderr, err)
+		}
+		os.Exit(1)
+	}
+	// Print successful validation message.
+	fmt.Println("Validation successful.")
 }
 
 func printTokens(source string) {

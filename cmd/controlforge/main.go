@@ -2,12 +2,11 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"os"
 
-	"github.com/ethanJohnson9401/controlforge/internal/codegen"
+	"github.com/ethanJohnson9401/controlforge/internal/compiler"
 	"github.com/ethanJohnson9401/controlforge/internal/lexer"
-	"github.com/ethanJohnson9401/controlforge/internal/parser"
-	"github.com/ethanJohnson9401/controlforge/internal/semantic"
 )
 
 const (
@@ -16,28 +15,46 @@ const (
 	description = "Structured Text to Arduino Compiler"
 )
 
-func printBanner() {
-	printVersion()
-	fmt.Println(description)
+// CLI stores the output streams used by command handlers,
+// allowing commands to be tested without a real terminal.
+type CLI struct {
+	// Standard output writer.
+	stdout io.Writer
+	// Standard error writer.
+	stderr io.Writer
 }
 
-func printVersion() {
-	fmt.Printf("%s v%s\n", name, version)
+// NewCLI constructs a CLI with configurable output streams.
+func NewCLI(stdout, stderr io.Writer) *CLI {
+	// Construct and return the CLI.
+	return &CLI{
+		stdout: stdout,
+		stderr: stderr,
+	}
 }
 
-func printHelp() {
-	printVersion()
-	fmt.Println()
-	fmt.Println("Usage:")
-	fmt.Println("  controlforge <command>")
-	fmt.Println()
-	fmt.Println("Commands:")
-	fmt.Println("  help            Display available commands")
-	fmt.Println("  version         Display the current version")
-	fmt.Println("  check <file>    Validate Structured Text source")
-	fmt.Println("  tokens <file>   Display lexical tokens")
-	fmt.Println("  ast <file>      Parse and print the abstract syntax tree")
-	fmt.Println("  compile <file>  Generate Arduino C++ source")
+func (c *CLI) printBanner() {
+	c.printVersion()
+	fmt.Fprintln(c.stdout, description)
+}
+
+func (c *CLI) printVersion() {
+	fmt.Fprintf(c.stdout, "%s v%s\n", name, version)
+}
+
+func (c *CLI) printHelp() {
+	c.printVersion()
+	fmt.Fprintln(c.stdout)
+	fmt.Fprintln(c.stdout, "Usage:")
+	fmt.Fprintln(c.stdout, "  controlforge <command>")
+	fmt.Fprintln(c.stdout)
+	fmt.Fprintln(c.stdout, "Commands:")
+	fmt.Fprintln(c.stdout, "  help            Display available commands")
+	fmt.Fprintln(c.stdout, "  version         Display the current version")
+	fmt.Fprintln(c.stdout, "  check <file>    Validate Structured Text source")
+	fmt.Fprintln(c.stdout, "  tokens <file>   Display lexical tokens")
+	fmt.Fprintln(c.stdout, "  ast <file>      Parse and print the abstract syntax tree")
+	fmt.Fprintln(c.stdout, "  compile <file>  Generate Arduino C++ source")
 }
 
 func readSourceFile(path string) (string, error) {
@@ -48,52 +65,27 @@ func readSourceFile(path string) (string, error) {
 	return string(data), nil
 }
 
-func checkCommand(args []string) {
-	// Validate argument count.
-	if len(args) != 1 {
-		fmt.Fprintln(os.Stderr, "Usage: controlforge check <file>")
-		os.Exit(2)
-	}
-	// Read source file.
-	source, err := readSourceFile(args[0])
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
-	}
-	// Initialize lexer.
-	l := lexer.New(source)
-	// Initialize parser.
-	p := parser.New(l)
-	// Parse program.
-	program := p.ParseProgram()
-	// Report parser errors and exit if necessary.
-	if len(p.Errors()) != 0 {
-		for _, err := range p.Errors() {
-			fmt.Fprintln(os.Stderr, err)
-		}
-		os.Exit(1)
+func (c *CLI) checkCommand(args []string) int {
+	// Load the source file.
+	source, exitCode := c.loadCommandSource("check", args)
+	if exitCode != 0 {
+		return exitCode
 	}
 
-	if program == nil {
-		fmt.Fprintln(os.Stderr, "Error: parser returned no program")
-		os.Exit(1)
+	// Validate the Structured Text source.
+	result := compiler.Check(source)
+
+	// Propagate compiler failures.
+	if exitCode := c.reportErrors(result); exitCode != 0 {
+		return exitCode
 	}
-	// Initialize semantic analyzer.
-	a := semantic.New()
-	// Analyze program.
-	valid := a.Analyze(program)
-	// Report semantic errors and exit if necessary.
-	if !valid {
-		for _, err := range a.Errors() {
-			fmt.Fprintln(os.Stderr, err)
-		}
-		os.Exit(1)
-	}
-	// Print successful validation message.
-	fmt.Println("Validation successful.")
+
+	// Report successful validation.
+	fmt.Fprintln(c.stdout, "Validation successful.")
+	return 0
 }
 
-func printTokens(source string) {
+func (c *CLI) printTokens(source string) {
 	// Initialize the lexer.
 	l := lexer.New(source)
 
@@ -101,7 +93,7 @@ func printTokens(source string) {
 		// Repeatedly retrieve tokens.
 		token := l.NextToken()
 		// Print each token.
-		fmt.Println(token)
+		fmt.Fprintln(c.stdout, token)
 		// Stop after printing EOF.
 		if token.Type == lexer.TokenEOF {
 			break
@@ -109,147 +101,120 @@ func printTokens(source string) {
 	}
 }
 
-func tokensCommand(args []string) {
-	if len(args) != 1 {
-		fmt.Fprintln(os.Stderr, "Usage: controlforge tokens <file>")
-		os.Exit(2)
+func (c *CLI) tokensCommand(args []string) int {
+	source, exitCode := c.loadCommandSource("tokens", args)
+	if exitCode != 0 {
+		return exitCode
 	}
 
-	source, err := readSourceFile(args[0])
-
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
-	}
-
-	printTokens(source)
+	c.printTokens(source)
+	return 0
 }
 
-func astCommand(args []string) {
-	// Validate the number of arguments.
-	if len(args) != 1 {
-		fmt.Fprintln(os.Stderr, "Usage: controlforge ast <file>")
-		os.Exit(2)
+func (c *CLI) astCommand(args []string) int {
+	// Load the source file.
+	source, exitCode := c.loadCommandSource("ast", args)
+	if exitCode != 0 {
+		return exitCode
 	}
-	// Read the source file.
-	source, err := readSourceFile(args[0])
-	// Handle file-reading errors.
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
-	}
-	// Initialize the lexer.
-	l := lexer.New(source)
-	// Initialize the parser.
-	p := parser.New(l)
-	// Parse the program.
-	program := p.ParseProgram()
-	// Handle parser diagnostics.
-	if len(p.Errors()) > 0 {
-		for _, message := range p.Errors() {
-			// Print message to stderr.
-			fmt.Fprintln(os.Stderr, message)
-		}
-
-		os.Exit(1)
-	}
-
-	if program == nil {
-		fmt.Fprintln(os.Stderr, "Error: parser returned no program")
-		os.Exit(1)
+	// Parse using compiler.Parse().
+	result := compiler.Parse(source)
+	// Report diagnostics.
+	exitCode = c.reportErrors(result)
+	if exitCode != 0 {
+		return exitCode
 	}
 	// Print the AST.
-	fmt.Print(program.String())
+	fmt.Fprint(c.stdout, result.Program.String())
+	return 0
 }
 
-func compileCommand(args []string) {
-	// Validate that exactly one source file was provided.
+func (c *CLI) compileCommand(args []string) int {
+	// Load the source file.
+	source, exitCode := c.loadCommandSource("compile", args)
+	if exitCode != 0 {
+		return exitCode
+	}
+	// Compile using compiler.Compile().
+	result := compiler.Compile(source)
+	// Report diagnostics.
+	exitCode = c.reportErrors(result)
+	if exitCode != 0 {
+		return exitCode
+	}
+	// Print the generated C++.
+	fmt.Fprint(c.stdout, result.Output)
+	return 0
+}
+
+// loadCommandSource validates arguments and loads the source file.
+func (c *CLI) loadCommandSource(command string, args []string) (string, int) {
 	if len(args) != 1 {
-		fmt.Fprintln(os.Stderr, "Usage: controlforge compile <file>")
-		os.Exit(2)
+		fmt.Fprintf(c.stderr, "Usage: controlforge %s <file>\n", command)
+		return "", 2
 	}
 
-	// Load the Structured Text source file into memory.
 	source, err := readSourceFile(args[0])
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+		fmt.Fprintln(c.stderr, err)
+		return "", 1
 	}
 
-	// Lexical and syntactic analysis:
-	// Convert source into tokens, then construct the AST.
-	p := parser.New(lexer.New(source))
-	program := p.ParseProgram()
+	return source, 0
+}
 
-	// Report syntax errors before continuing compilation.
-	if len(p.Errors()) > 0 {
-		for _, msg := range p.Errors() {
-			fmt.Fprintln(os.Stderr, msg)
-		}
-		os.Exit(1)
+// reportErrors prints compiler diagnostics and returns
+// the corresponding exit code.
+func (c *CLI) reportErrors(result *compiler.Result) int {
+	// Return if result.Success() is true.
+	if result.Success() {
+		return 0
+	}
+	// Iterate through result.Errors.
+	for _, err := range result.Errors {
+		fmt.Fprintln(c.stderr, err)
 	}
 
-	// Ensure the parser produced a valid AST.
-	if program == nil {
-		fmt.Fprintln(os.Stderr, "Error: parser returned no program")
-		os.Exit(1)
-	}
+	return 1
+}
 
-	// Semantic analysis:
-	// Validate declarations, variable references, data types,
-	// and read-only input restrictions.
-	a := semantic.New()
-	if !a.Analyze(program) {
-		for _, msg := range a.Errors() {
-			fmt.Fprintln(os.Stderr, msg)
-		}
-		os.Exit(1)
+// Run dispatches CLI commands and returns the
+// corresponding process exit code.
+func (c *CLI) Run(args []string) int {
+	// Print the banner if no arguments exist.
+	if len(args) == 0 {
+		c.printBanner()
+		return 0
 	}
+	// Dispatch commands using a switch statement.
+	switch args[0] {
+	case "help":
+		c.printHelp()
+		return 0
 
-	// Code generation:
-	// Translate the validated AST into Arduino C++ source.
-	g := codegen.New()
-	if !g.Generate(program) {
-		for _, msg := range g.Errors() {
-			fmt.Fprintln(os.Stderr, msg)
-		}
-		os.Exit(1)
+	case "version":
+		c.printVersion()
+		return 0
+
+	case "check":
+		return c.checkCommand(args[1:])
+
+	case "tokens":
+		return c.tokensCommand(args[1:])
+
+	case "ast":
+		return c.astCommand(args[1:])
+
+	case "compile":
+		return c.compileCommand(args[1:])
+
+	default:
+		fmt.Fprintf(c.stderr, "Error: unknown command '%s'\n", args[0])
+		return 2
 	}
-
-	// Write generated source to stdout so users can display,
-	// redirect, or pipe the output into another tool.
-	fmt.Print(g.String())
 }
 
 func main() {
-
-	if len(os.Args) == 1 {
-		printBanner() // no args
-		return
-	}
-
-	switch os.Args[1] {
-	case "help":
-		printHelp()
-
-	case "version":
-		printVersion()
-
-	case "check":
-		checkCommand(os.Args[2:])
-
-	case "tokens":
-		tokensCommand(os.Args[2:])
-
-	case "ast":
-		astCommand(os.Args[2:])
-
-	case "compile":
-		compileCommand(os.Args[2:])
-
-	default:
-		fmt.Fprintf(os.Stderr, "Error: unknown command '%s'\n", os.Args[1])
-		os.Exit(2)
-	}
-
+	cli := NewCLI(os.Stdout, os.Stderr)
+	os.Exit(cli.Run(os.Args[1:]))
 }

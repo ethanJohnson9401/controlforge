@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/ethanJohnson9401/controlforge/internal/codegen"
 	"github.com/ethanJohnson9401/controlforge/internal/lexer"
 	"github.com/ethanJohnson9401/controlforge/internal/parser"
 	"github.com/ethanJohnson9401/controlforge/internal/semantic"
@@ -36,6 +37,7 @@ func printHelp() {
 	fmt.Println("  check <file>    Validate Structured Text source")
 	fmt.Println("  tokens <file>   Display lexical tokens")
 	fmt.Println("  ast <file>      Parse and print the abstract syntax tree")
+	fmt.Println("  compile <file>  Generate Arduino C++ source")
 }
 
 func readSourceFile(path string) (string, error) {
@@ -160,6 +162,65 @@ func astCommand(args []string) {
 	fmt.Print(program.String())
 }
 
+func compileCommand(args []string) {
+	// Validate that exactly one source file was provided.
+	if len(args) != 1 {
+		fmt.Fprintln(os.Stderr, "Usage: controlforge compile <file>")
+		os.Exit(2)
+	}
+
+	// Load the Structured Text source file into memory.
+	source, err := readSourceFile(args[0])
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+
+	// Lexical and syntactic analysis:
+	// Convert source into tokens, then construct the AST.
+	p := parser.New(lexer.New(source))
+	program := p.ParseProgram()
+
+	// Report syntax errors before continuing compilation.
+	if len(p.Errors()) > 0 {
+		for _, msg := range p.Errors() {
+			fmt.Fprintln(os.Stderr, msg)
+		}
+		os.Exit(1)
+	}
+
+	// Ensure the parser produced a valid AST.
+	if program == nil {
+		fmt.Fprintln(os.Stderr, "Error: parser returned no program")
+		os.Exit(1)
+	}
+
+	// Semantic analysis:
+	// Validate declarations, variable references, data types,
+	// and read-only input restrictions.
+	a := semantic.New()
+	if !a.Analyze(program) {
+		for _, msg := range a.Errors() {
+			fmt.Fprintln(os.Stderr, msg)
+		}
+		os.Exit(1)
+	}
+
+	// Code generation:
+	// Translate the validated AST into Arduino C++ source.
+	g := codegen.New()
+	if !g.Generate(program) {
+		for _, msg := range g.Errors() {
+			fmt.Fprintln(os.Stderr, msg)
+		}
+		os.Exit(1)
+	}
+
+	// Write generated source to stdout so users can display,
+	// redirect, or pipe the output into another tool.
+	fmt.Print(g.String())
+}
+
 func main() {
 
 	if len(os.Args) == 1 {
@@ -182,6 +243,9 @@ func main() {
 
 	case "ast":
 		astCommand(os.Args[2:])
+
+	case "compile":
+		compileCommand(os.Args[2:])
 
 	default:
 		fmt.Fprintf(os.Stderr, "Error: unknown command '%s'\n", os.Args[1])

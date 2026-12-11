@@ -8,7 +8,7 @@
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
-import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Create } from "@wailsio/runtime";
+import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wailsio/runtime";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -25,18 +25,21 @@ export function CloseProject(): $CancellablePromise<void> {
  * CreateProject creates and activates a new workspace.
  */
 export function CreateProject(root: string, name: string): $CancellablePromise<$models.ProjectInfo> {
-    return $Call.ByID(3794430337, root, name).then(($result: any) => {
-        return $$createType0($result);
-    });
+    return $Call.ByID(3794430337, root, name);
+}
+
+/**
+ * CreateProjectDocument creates and activates a workspace.
+ */
+export function CreateProjectDocument(parent: string, name: string): $CancellablePromise<$models.ProjectDocument> {
+    return $Call.ByID(4112921272, parent, name);
 }
 
 /**
  * GetProject returns information about the active workspace.
  */
 export function GetProject(): $CancellablePromise<$models.ProjectInfo> {
-    return $Call.ByID(3374436537).then(($result: any) => {
-        return $$createType0($result);
-    });
+    return $Call.ByID(3374436537);
 }
 
 /**
@@ -50,9 +53,14 @@ export function HasProject(): $CancellablePromise<boolean> {
  * OpenProject opens and activates an existing workspace.
  */
 export function OpenProject(root: string): $CancellablePromise<$models.ProjectInfo> {
-    return $Call.ByID(3378515093, root).then(($result: any) => {
-        return $$createType0($result);
-    });
+    return $Call.ByID(3378515093, root);
+}
+
+/**
+ * OpenProjectDocument loads a workspace before activating it.
+ */
+export function OpenProjectDocument(root: string): $CancellablePromise<$models.ProjectDocument> {
+    return $Call.ByID(1338201092, root);
 }
 
 /**
@@ -89,6 +97,3 @@ export function SaveProject(): $CancellablePromise<void> {
 export function SaveSource(source: string): $CancellablePromise<void> {
     return $Call.ByID(463895384, source);
 }
-
-// Private type creation functions
-const $$createType0 = $models.ProjectInfo.createFrom;

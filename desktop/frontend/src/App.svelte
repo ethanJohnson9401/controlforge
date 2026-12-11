@@ -4,6 +4,20 @@
     validate,
     CompilerServiceError
   } from "./services/compiler";
+
+  import {
+    createProjectDocument,
+    openProjectDocument,
+    closeProject,
+    saveSource,
+    selectProjectParent,
+    selectProjectDirectory
+  } from "./services/project";
+
+  import type {
+    ProjectInfo
+  } from "./services/project";
+
   import Toolbar from "./components/Toolbar.svelte";
   import Editor from "./components/Editor.svelte";
   import Diagnostics from "./components/Diagnostics.svelte";
@@ -12,137 +26,221 @@
   import EditorTabs from "./components/EditorTabs.svelte";
   import Splitter from "./components/Splitter.svelte";
   import MenuBar from "./components/MenuBar.svelte";
-  import type { Menu } from "./types/menu";
   import AboutDialog from "./components/AboutDialog.svelte";
-  import { handleShortcut } from "./services/shortcuts";
-  import type { Shortcut } from "./services/shortcuts";
+  import NewProjectDialog from "./components/NewProjectDialog.svelte";
 
-  const initialSource = `PROGRAM LedOn
+  import type { Menu } from "./types/menu";
 
-VAR_OUTPUT
-    LED : BOOL;
-END_VAR
+  import {
+    handleShortcut
+  } from "./services/shortcuts";
 
-LED := TRUE;
-
-END_PROGRAM`;
-
+  import type {
+    Shortcut
+  } from "./services/shortcuts";
 
   const MIN_SIDEBAR_WIDTH = 160;
   const MAX_SIDEBAR_WIDTH = 480;
   const MIN_DIAGNOSTICS_HEIGHT = 100;
   const MAX_DIAGNOSTICS_HEIGHT = 400;
 
-  let documentBaseline = $state(initialSource);
-  let diagnosticsHeight = $state(160);
-  let sidebarWidth = $state(240);
-  let source = $state(initialSource);
+  // Workspace state.
+
+  let activeProject = $state<ProjectInfo | null>(null);
+  let projectBusy = $state(false);
+  let projectError = $state("");
+  let newProjectVisible = $state(false);
+
+  // Document state.
+
+  let source = $state("");
+  let documentBaseline = $state("");
+
   let isModified = $derived(
           source !== documentBaseline
   );
+
+  let editorFilename = $derived(
+          activeProject
+                  ? activeProject.entryPointPath
+                  .split(/[\\/]/).pop() || "main.st"
+                  : "Untitled.st"
+  );
+
+  // Compiler state.
+
   let errors = $state<string[]>([]);
   let success = $state(false);
   let validating = $state(false);
   let validatedSource = $state<string | null>(null);
-  let hasValidated = $derived(validatedSource !== null);
+
+  let hasValidated = $derived(
+          validatedSource !== null
+  );
+
   let isValidationCurrent = $derived(
           hasValidated && source === validatedSource
   );
+
   let needsValidation = $derived(
           hasValidated && !isValidationCurrent
   );
+
+  // Layout state.
+
+  let diagnosticsHeight = $state(160);
+  let sidebarWidth = $state(240);
+
   let explorerVisible = $state(true);
   let diagnosticsVisible = $state(true);
   let aboutVisible = $state(false);
 
-  let menus: Menu[] = $derived([
-    {
-      label: "File",
-      items: [
-        {
-          label: "New Document",
-          action: newDocument,
-          disabled: validating,
-          shortcut: "Ctrl+N"
-        },
-        { label: "Open Project...", disabled: true },
-        { label: "Save", disabled: true },
-        { label: "Save As...", disabled: true }
-      ]
-    },
-    {
-      label: "Edit",
-      items: [
-        { label: "Undo", disabled: true },
-        { label: "Redo", disabled: true },
-        { label: "Find...", disabled: true }
-      ]
-    },
-    {
-      label: "View",
-      items: [
-        {
-          label: explorerVisible
-                  ? "Hide Explorer"
-                  : "Show Explorer",
-          action: toggleExplorer,
-          shortcut: "Ctrl+B"
-        },
-        {
-          label: diagnosticsVisible
-                  ? "Hide Diagnostics"
-                  : "Show Diagnostics",
-          action: toggleDiagnostics,
-          shortcut: "Ctrl+J"
-        },
-        {
-          label: "Reset Layout",
-          action: resetLayout,
-          shortcut: "Ctrl+Shift+R"
-        }
-      ]
-    },
-    {
-      label: "Build",
-      items: [
-        {
-          label: "Validate Source",
-          action: validateSource,
-          disabled: validating,
-          shortcut: "F7"
-        },
-        {
-          label: "Generate Arduino Code",
-          disabled: true
-        },
-        {
-          label: "Build Firmware",
-          disabled: true
-        },
-        {
-          label: "Upload Firmware",
-          disabled: true
-        }
-      ]
-    },
-    {
-      label: "Help",
-      items: [
-        {
-          label: "About ControlForge",
-          action: showAbout
-        }
-      ]
+  let busy = $derived(
+          projectBusy ||
+          validating ||
+          newProjectVisible
+  );
+
+  // Project lifecycle.
+
+  function canReplaceDocument(): boolean {
+    return !isModified ||
+            window.confirm("Discard unsaved changes?");
+  }
+
+  function resetValidation() {
+    errors = [];
+    success = false;
+    validatedSource = null;
+  }
+
+  function applyProject(
+          info: ProjectInfo,
+          content: string
+  ) {
+    activeProject = info;
+    source = content;
+    documentBaseline = content;
+    resetValidation();
+  }
+
+  function reportProjectError(error: unknown) {
+    projectError = error instanceof Error
+            ? error.message
+            : String(error);
+
+    console.error(error);
+  }
+
+  function showNewProject() {
+    if (busy) return;
+    if (!canReplaceDocument()) return;
+
+    newProjectVisible = true;
+  }
+
+  async function createNewProject(name: string) {
+    if (projectBusy || validating) return;
+
+    newProjectVisible = false;
+    projectBusy = true;
+    projectError = "";
+
+    try {
+      const parent = await selectProjectParent();
+
+      if (!parent) return;
+
+      const document = await createProjectDocument(
+              parent,
+              name
+      );
+
+      applyProject(
+              document.info,
+              document.source
+      );
+    } catch (error) {
+      reportProjectError(error);
+    } finally {
+      projectBusy = false;
     }
-  ]);
+  }
+
+  async function openExistingProject() {
+    if (busy) return;
+    if (!canReplaceDocument()) return;
+
+    projectBusy = true;
+    projectError = "";
+
+    try {
+      const root = await selectProjectDirectory();
+
+      if (!root) return;
+
+      const document = await openProjectDocument(root);
+
+      applyProject(
+              document.info,
+              document.source
+      );
+    } catch (error) {
+      reportProjectError(error);
+    } finally {
+      projectBusy = false;
+    }
+  }
+
+  async function saveCurrentDocument() {
+    if (!activeProject || busy) return;
+    if (!isModified) return;
+
+    projectBusy = true;
+    projectError = "";
+
+    const submittedSource = source;
+
+    try {
+      await saveSource(submittedSource);
+
+      documentBaseline = submittedSource;
+    } catch (error) {
+      reportProjectError(error);
+    } finally {
+      projectBusy = false;
+    }
+  }
+
+  async function closeCurrentProject() {
+    if (!activeProject || busy) return;
+    if (!canReplaceDocument()) return;
+
+    projectBusy = true;
+    projectError = "";
+
+    try {
+      await closeProject();
+
+      activeProject = null;
+      source = "";
+      documentBaseline = "";
+
+      resetValidation();
+    } catch (error) {
+      reportProjectError(error);
+    } finally {
+      projectBusy = false;
+    }
+  }
+
+  // Compiler operations.
 
   async function validateSource() {
-    if (validating) {
-      return;
-    }
+    if (!activeProject || busy) return;
+
     validating = true;
 
-    // Capture the exact source being submitted.
     const submittedSource = source;
 
     try {
@@ -157,7 +255,9 @@ END_PROGRAM`;
       if (error instanceof CompilerServiceError) {
         errors = [error.message];
       } else {
-        errors = ["An unexpected application error occurred."];
+        errors = [
+          "An unexpected application error occurred."
+        ];
       }
 
       console.error(error);
@@ -166,6 +266,8 @@ END_PROGRAM`;
       validating = false;
     }
   }
+
+  // Layout operations.
 
   function resizeSidebar(delta: number) {
     sidebarWidth = Math.min(
@@ -211,40 +313,123 @@ END_PROGRAM`;
     aboutVisible = false;
   }
 
-  function newDocument() {
-    if (validating) return;
+  // Application menus.
 
-    if (
-            isModified &&
-            !window.confirm("Discard unsaved changes?")
-    ) {
-      return;
+  let menus: Menu[] = $derived([
+    {
+      label: "File",
+      items: [
+        {
+          label: "New Project...",
+          action: showNewProject,
+          disabled: busy,
+          shortcut: "Ctrl+N"
+        },
+        {
+          label: "Open Project...",
+          action: openExistingProject,
+          disabled: busy,
+          shortcut: "Ctrl+O"
+        },
+        {
+          label: "Save",
+          action: saveCurrentDocument,
+          disabled:
+                  !activeProject ||
+                  !isModified ||
+                  busy,
+          shortcut: "Ctrl+S"
+        },
+        {
+          label: "Close Project",
+          action: closeCurrentProject,
+          disabled: !activeProject || busy
+        }
+      ]
+    },
+    {
+      label: "Edit",
+      items: [
+        { label: "Undo", disabled: true },
+        { label: "Redo", disabled: true },
+        { label: "Find...", disabled: true }
+      ]
+    },
+    {
+      label: "View",
+      items: [
+        {
+          label: explorerVisible
+                  ? "Hide Explorer"
+                  : "Show Explorer",
+          action: toggleExplorer,
+          shortcut: "Ctrl+B"
+        },
+        {
+          label: diagnosticsVisible
+                  ? "Hide Diagnostics"
+                  : "Show Diagnostics",
+          action: toggleDiagnostics,
+          shortcut: "Ctrl+J"
+        },
+        {
+          label: "Reset Layout",
+          action: resetLayout,
+          shortcut: "Ctrl+Shift+R"
+        }
+      ]
+    },
+    {
+      label: "Build",
+      items: [
+        {
+          label: "Validate Source",
+          action: validateSource,
+          disabled: !activeProject || busy,
+          shortcut: "F7"
+        },
+        {
+          label: "Generate Arduino Code",
+          disabled: true
+        },
+        {
+          label: "Build Firmware",
+          disabled: true
+        },
+        {
+          label: "Upload Firmware",
+          disabled: true
+        }
+      ]
+    },
+    {
+      label: "Help",
+      items: [
+        {
+          label: "About ControlForge",
+          action: showAbout
+        }
+      ]
     }
+  ]);
 
-    const template = `PROGRAM Main
-
-VAR
-    Example : BOOL;
-END_VAR
-
-Example := FALSE;
-
-END_PROGRAM`;
-
-    source = template;
-    documentBaseline = template;
-
-    errors = [];
-    success = false;
-    validatedSource = null;
-  }
-
+  // Keyboard shortcuts.
 
   const shortcuts: Shortcut[] = [
     {
       key: "n",
       mod: true,
-      action: newDocument
+      action: showNewProject
+    },
+    {
+      key: "o",
+      mod: true,
+      action: openExistingProject
+    },
+    {
+      key: "s",
+      mod: true,
+      action: saveCurrentDocument
     },
     {
       key: "F7",
@@ -269,9 +454,10 @@ END_PROGRAM`;
   ];
 
   function handleGlobalKey(event: KeyboardEvent) {
-    // Do not execute workspace commands inside modal dialogs.
     if (
             aboutVisible ||
+            newProjectVisible ||
+            projectBusy ||
             document.querySelector("dialog[open]")
     ) {
       return;
@@ -279,8 +465,6 @@ END_PROGRAM`;
 
     handleShortcut(event, shortcuts);
   }
-
-
 </script>
 
 <svelte:window onkeydown={handleGlobalKey} />
@@ -290,13 +474,31 @@ END_PROGRAM`;
 
   <Toolbar
           validating={validating}
+          busy={busy}
+          hasProject={activeProject !== null}
+          modified={isModified}
+          onNew={showNewProject}
+          onOpen={openExistingProject}
+          onSave={saveCurrentDocument}
           onValidate={validateSource}
   />
 
+  {#if projectError}
+    <div class="project-error" role="alert">
+      <span>{projectError}</span>
+
+      <button onclick={() => projectError = ""}>
+        Dismiss
+      </button>
+    </div>
+  {/if}
 
   <div class="workspace">
     {#if explorerVisible}
-      <Sidebar width={sidebarWidth} />
+      <Sidebar
+              width={sidebarWidth}
+              project={activeProject}
+      />
 
       <Splitter
               orientation="vertical"
@@ -309,12 +511,41 @@ END_PROGRAM`;
     {/if}
 
     <main>
-      <EditorTabs
-              filename="main.st"
-              modified={isModified}
-      />
+      {#if activeProject}
+        <EditorTabs
+                filename={editorFilename}
+                modified={isModified}
+        />
 
-      <Editor bind:source={source} />
+        <Editor
+                bind:source={source}
+                readonly={projectBusy}
+        />
+      {:else}
+        <section class="welcome">
+          <h1>ControlForge</h1>
+
+          <p>
+            Structured Text Development Environment
+          </p>
+
+          <div class="welcome-actions">
+            <button
+                    onclick={showNewProject}
+                    disabled={busy}
+            >
+              New Project
+            </button>
+
+            <button
+                    onclick={openExistingProject}
+                    disabled={busy}
+            >
+              Open Project
+            </button>
+          </div>
+        </section>
+      {/if}
 
       {#if diagnosticsVisible}
         <Splitter
@@ -337,17 +568,27 @@ END_PROGRAM`;
     </main>
   </div>
 
-
   <StatusBar
           validating={validating}
           hasValidated={isValidationCurrent}
           success={isValidationCurrent && success}
-          errorCount={isValidationCurrent ? errors.length : 0}
+          errorCount={
+            isValidationCurrent
+                ? errors.length
+                : 0
+        }
           needsValidation={needsValidation}
   />
 
   {#if aboutVisible}
     <AboutDialog onClose={closeAbout} />
+  {/if}
+
+  {#if newProjectVisible}
+    <NewProjectDialog
+            onCreate={createNewProject}
+            onClose={() => newProjectVisible = false}
+    />
   {/if}
 </div>
 
@@ -374,5 +615,43 @@ END_PROGRAM`;
     padding: var(--space-lg);
     overflow: hidden;
   }
-</style>
 
+  .project-error {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-md);
+    padding: var(--space-md);
+    background: var(--bg-toolbar);
+    border-bottom: 1px solid var(--border-color);
+    color: #e57373;
+    font-size: 13px;
+  }
+
+  .welcome {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-lg);
+    overflow: auto;
+  }
+
+  .welcome h1 {
+    margin: 0;
+    font-size: 32px;
+    font-weight: 600;
+  }
+
+  .welcome p {
+    margin: 0;
+    color: var(--text-secondary);
+  }
+
+  .welcome-actions {
+    display: flex;
+    gap: var(--space-md);
+  }
+</style>

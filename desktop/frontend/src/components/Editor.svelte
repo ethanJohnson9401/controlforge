@@ -1,9 +1,14 @@
+
 <script lang="ts">
     interface Props {
         source: string;
+        readonly?: boolean;
     }
 
-    let { source = $bindable() }: Props = $props();
+    let {
+        source = $bindable(),
+        readonly = false
+    }: Props = $props();
 </script>
 
 <section class="editor">
@@ -13,6 +18,7 @@
             id="source"
             bind:value={source}
             spellcheck={false}
+            readonly={readonly}
     ></textarea>
 </section>
 

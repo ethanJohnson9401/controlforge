@@ -12,7 +12,8 @@ export {
     ProjectService
 };
 
-export {
+export type {
+    ProjectDocument,
     ProjectInfo,
     ValidationResult
 } from "./models.js";

@@ -17,6 +17,8 @@ type Generator struct {
 	output         strings.Builder
 	errors         []string
 	hardwareConfig *hardware.Config
+
+	variableTypes map[string]string
 }
 
 func New() *Generator {
@@ -71,7 +73,9 @@ func (g *Generator) normalizeIdentifier(name string) string {
 	return "cf_var_" + normalized
 }
 
-func (g *Generator) generateDeclaration(decl *ast.VariableDeclaration) {
+func (g *Generator) generateDeclaration(
+	decl *ast.VariableDeclaration,
+) {
 	if decl == nil || decl.Name == nil {
 		g.errors = append(
 			g.errors,
@@ -81,15 +85,29 @@ func (g *Generator) generateDeclaration(decl *ast.VariableDeclaration) {
 		return
 	}
 
-	dataType := g.translateDataType(decl.DataType)
+	dataType := g.translateDataType(
+		decl.DataType,
+	)
 
 	if dataType == "" {
 		return
 	}
 
-	definition, _ := typesystem.Lookup(decl.DataType)
+	definition, _ := typesystem.Lookup(
+		decl.DataType,
+	)
 
-	varName := g.normalizeIdentifier(decl.Name.Value)
+	varName := g.normalizeIdentifier(
+		decl.Name.Value,
+	)
+
+	if g.variableTypes == nil {
+		g.variableTypes = make(
+			map[string]string,
+		)
+	}
+
+	g.variableTypes[varName] = definition.Name
 
 	cDecl := fmt.Sprintf(
 		"%s %s = %s;",
@@ -178,19 +196,77 @@ func (g *Generator) generateExpression(expression ast.Expression) string {
 	}
 }
 
-func (g *Generator) generateAssignment(stmt *ast.AssignmentStatement) {
-	// Normalize the assignment target.
-	target := g.normalizeIdentifier(stmt.Target.Value)
-	// Generate the assigned expression.
-	expression := g.generateExpression(stmt.Value)
-	// Return if expression generation failed.
+func (g *Generator) generateAssignment(
+	stmt *ast.AssignmentStatement,
+) {
+	if stmt == nil || stmt.Target == nil {
+		g.errors = append(
+			g.errors,
+			"invalid assignment target",
+		)
+
+		return
+	}
+
+	target := g.normalizeIdentifier(
+		stmt.Target.Value,
+	)
+
+	var expression string
+
+	if text, kind, numeric := ast.NumericConstant(
+		stmt.Value,
+	); numeric {
+		dataType, exists :=
+			g.variableTypes[target]
+
+		if !exists {
+			g.errors = append(
+				g.errors,
+				fmt.Sprintf(
+					"unknown numeric assignment target %q",
+					stmt.Target.Value,
+				),
+			)
+
+			return
+		}
+
+		resolved, err :=
+			typesystem.ResolveNumericLiteral(
+				text,
+				kind == ast.NumericReal,
+				dataType,
+			)
+
+		if err != nil {
+			g.errors = append(
+				g.errors,
+				err.Error(),
+			)
+
+			return
+		}
+
+		expression = resolved.CPP
+
+	} else {
+		expression = g.generateExpression(
+			stmt.Value,
+		)
+	}
+
 	if expression == "" {
 		return
 	}
-	// Format the C++ assignment.
-	cAssignment := fmt.Sprintf("    %s = %s;", target, expression)
-	// Write the assignment to the output buffer.
-	g.writeLine(cAssignment)
+
+	g.writeLine(
+		fmt.Sprintf(
+			"    %s = %s;",
+			target,
+			expression,
+		),
+	)
 }
 
 func (g *Generator) generateStatement(statement ast.Statement) {
@@ -361,6 +437,7 @@ func (g *Generator) generate(program *ast.Program) bool {
 	g.output.Reset()
 	// Reset the errors slice.
 	g.errors = []string{}
+	g.variableTypes = make(map[string]string)
 	// Handle a nil program safely.
 	if program == nil {
 		g.errors = append(g.errors, "invalid nil program")

@@ -146,6 +146,14 @@ func (a *Analyzer) analyzeExpression(expression ast.Expression) string {
 		a.errors = append(a.errors, "invalid nil expression")
 		return ""
 
+	case *ast.NumericLiteral:
+		a.addError(
+			expr,
+			"numeric literal requires a supported numeric expression context",
+		)
+
+		return ""
+
 	default:
 		msg := fmt.Sprintf("unsupported expression type %T", expression)
 		a.addError(expr, msg)
@@ -165,25 +173,55 @@ func (a *Analyzer) analyzeAssignment(
 		return
 	}
 
-	sym, ok := a.symbols.Lookup(stmt.Target.Value)
+	sym, ok := a.symbols.Lookup(
+		stmt.Target.Value,
+	)
 
 	if !ok {
-		msg := fmt.Sprintf(
-			"undefined variable %q",
-			stmt.Target.Value,
+		a.addError(
+			stmt.Target,
+			fmt.Sprintf(
+				"undefined variable %q",
+				stmt.Target.Value,
+			),
 		)
-
-		a.addError(stmt.Target, msg)
 
 	} else if sym.Kind == ast.VariableInput {
-		msg := fmt.Sprintf(
-			"cannot assign to input variable %q",
-			stmt.Target.Value,
+		a.addError(
+			stmt.Target,
+			fmt.Sprintf(
+				"cannot assign to input variable %q",
+				stmt.Target.Value,
+			),
 		)
-
-		a.addError(stmt.Target, msg)
 	}
 
+	// Contextually resolve numeric constants
+	// using the assignment destination type.
+	if text, kind, numeric := ast.NumericConstant(
+		stmt.Value,
+	); numeric {
+		if !ok {
+			return
+		}
+
+		_, err := typesystem.ResolveNumericLiteral(
+			text,
+			kind == ast.NumericReal,
+			sym.DataType,
+		)
+
+		if err != nil {
+			a.addError(
+				stmt.Value,
+				err.Error(),
+			)
+		}
+
+		return
+	}
+
+	// Preserve existing expression analysis.
 	valueType := a.analyzeExpression(stmt.Value)
 
 	if !ok || valueType == "" {
@@ -194,14 +232,15 @@ func (a *Analyzer) analyzeAssignment(
 		sym.DataType,
 		valueType,
 	) {
-		msg := fmt.Sprintf(
-			"cannot assign %s to variable %q of type %s",
-			valueType,
-			stmt.Target.Value,
-			sym.DataType,
+		a.addError(
+			stmt,
+			fmt.Sprintf(
+				"cannot assign %s to variable %q of type %s",
+				valueType,
+				stmt.Target.Value,
+				sym.DataType,
+			),
 		)
-
-		a.addError(stmt, msg)
 	}
 }
 

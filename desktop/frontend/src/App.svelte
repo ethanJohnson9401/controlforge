@@ -44,6 +44,11 @@
   import type { Shortcut } from "./services/shortcuts";
   import type { Menu } from "./types/menu";
 
+  import { buildProject } from "./services/firmware";
+  import type {
+    FirmwareBuildResult
+  } from "./services/firmware";
+
   import Toolbar from "./components/Toolbar.svelte";
   import Editor from "./components/Editor.svelte";
   import Diagnostics from "./components/Diagnostics.svelte";
@@ -57,6 +62,9 @@
   import UnsavedChangesDialog from "./components/UnsavedChangesDialog.svelte";
   import HardwareEditor from "./components/HardwareEditor.svelte";
   import BuildResults from "./components/BuildResults.svelte";
+  import FirmwareResults from "./components/FirmwareResults.svelte";
+
+  // Layout constraints.
 
   const MIN_SIDEBAR_WIDTH = 160;
   const MAX_SIDEBAR_WIDTH = 480;
@@ -107,8 +115,10 @@
 
   let errors = $state<string[]>([]);
   let success = $state(false);
+
   let validating = $state(false);
   let generating = $state(false);
+  let building = $state(false);
 
   let validatedSource = $state<string | null>(null);
   let validatedHardware = $state<string | null>(null);
@@ -131,6 +141,9 @@
   let compilationResult =
           $state<CompilationResult | null>(null);
 
+  let firmwareResult =
+          $state<FirmwareBuildResult | null>(null);
+
   // Layout state.
 
   let diagnosticsHeight = $state(160);
@@ -146,22 +159,29 @@
   let unsavedDialogVisible = $state(false);
   let hardwareEditorVisible = $state(false);
   let buildResultsVisible = $state(false);
+  let firmwareResultsVisible = $state(false);
 
   let pendingAction:
           (() => void | Promise<void>) | null = null;
+
+  // Prevent overlapping workspace operations.
 
   let busy = $derived(
           projectBusy ||
           validating ||
           generating ||
+          building ||
           newProjectVisible ||
           unsavedDialogVisible ||
           hardwareEditorVisible ||
           buildResultsVisible ||
+          firmwareResultsVisible ||
           aboutVisible
   );
 
-  // Document selection.
+  // --------------------------------------------------
+  // Document selection
+  // --------------------------------------------------
 
   function selectDocument(kind: DocumentKind) {
     if (busy) return;
@@ -171,7 +191,9 @@
     }
   }
 
-  // Unsaved changes protection.
+  // --------------------------------------------------
+  // Unsaved changes protection
+  // --------------------------------------------------
 
   function withUnsavedProtection(
           action: () => void | Promise<void>
@@ -216,15 +238,22 @@
     await continuePendingAction();
   }
 
-  // Workspace helpers.
+  // --------------------------------------------------
+  // Workspace helpers
+  // --------------------------------------------------
 
   function resetValidation() {
     errors = [];
     success = false;
+
     validatedSource = null;
     validatedHardware = null;
+
     compilationResult = null;
     buildResultsVisible = false;
+
+    firmwareResult = null;
+    firmwareResultsVisible = false;
   }
 
   function applyProject(
@@ -248,6 +277,7 @@
     ];
 
     activeKind = "source";
+
     resetValidation();
   }
 
@@ -267,16 +297,20 @@
 
     try {
       await operation();
+
       return true;
     } catch (error) {
       reportProjectError(error);
+
       return false;
     } finally {
       projectBusy = false;
     }
   }
 
-  // Project creation and opening.
+  // --------------------------------------------------
+  // Project creation
+  // --------------------------------------------------
 
   function showNewProject() {
     withUnsavedProtection(() => {
@@ -285,7 +319,12 @@
   }
 
   async function createNewProject(name: string) {
-    if (projectBusy || validating || generating) {
+    if (
+            projectBusy ||
+            validating ||
+            generating ||
+            building
+    ) {
       return;
     }
 
@@ -309,6 +348,10 @@
     });
   }
 
+  // --------------------------------------------------
+  // Project opening
+  // --------------------------------------------------
+
   function openExistingProject() {
     withUnsavedProtection(openProjectInternal);
   }
@@ -331,7 +374,9 @@
     });
   }
 
-  // Document saving.
+  // --------------------------------------------------
+  // Document saving
+  // --------------------------------------------------
 
   async function saveDocument(
           document: EditorDocument
@@ -350,6 +395,7 @@
         break;
     }
 
+    // Update the baseline only after a successful save.
     document.baseline = content;
   }
 
@@ -375,7 +421,9 @@
     return saveDocuments(documents);
   }
 
-  // Project closing.
+  // --------------------------------------------------
+  // Project closing
+  // --------------------------------------------------
 
   function closeCurrentProject() {
     if (!activeProject) return;
@@ -397,7 +445,9 @@
     });
   }
 
-  // Application lifecycle.
+  // --------------------------------------------------
+  // Application lifecycle
+  // --------------------------------------------------
 
   function exitApplication() {
     withUnsavedProtection(exitApplicationInternal);
@@ -427,13 +477,19 @@
         closeBuildResults();
       }
 
+      if (firmwareResultsVisible) {
+        closeFirmwareResults();
+      }
+
       exitApplication();
     });
 
     return unsubscribe;
   });
 
-  // Graphical hardware configuration.
+  // --------------------------------------------------
+  // Graphical hardware configuration
+  // --------------------------------------------------
 
   function showHardwareEditor() {
     if (
@@ -456,13 +512,17 @@
   function applyHardwareConfiguration(yaml: string) {
     if (!hardwareDocument) return;
 
+    // Update the editor buffer without automatically
+    // saving the configuration to disk.
     hardwareDocument.content = yaml;
 
     activeKind = "hardware";
     hardwareEditorVisible = false;
   }
 
-  // Compiler helpers.
+  // --------------------------------------------------
+  // Compiler helpers
+  // --------------------------------------------------
 
   function reportCompilerError(error: unknown) {
     success = false;
@@ -484,11 +544,14 @@
   ) {
     validatedSource = source;
     validatedHardware = hardware;
+
     success = valid;
     errors = diagnostics;
   }
 
-  // Project validation.
+  // --------------------------------------------------
+  // Project validation
+  // --------------------------------------------------
 
   async function validateSource() {
     if (
@@ -527,7 +590,9 @@
     }
   }
 
-  // Arduino code generation.
+  // --------------------------------------------------
+  // Arduino code generation
+  // --------------------------------------------------
 
   async function generateArduinoCode() {
     if (
@@ -543,8 +608,8 @@
     projectError = "";
     compilationResult = null;
 
-    // Compile the current editor buffers rather than
-    // requiring the documents to be saved first.
+    // Generate code from current editor contents,
+    // including unsaved changes.
     const submittedSource = sourceDocument.content;
     const submittedHardware = hardwareDocument.content;
 
@@ -584,7 +649,52 @@
     compilationResult = null;
   }
 
-  // Layout operations.
+  // --------------------------------------------------
+  // Firmware compilation
+  // --------------------------------------------------
+
+  async function buildFirmware() {
+    if (
+            busy ||
+            !activeProject ||
+            !sourceDocument ||
+            !hardwareDocument
+    ) {
+      return;
+    }
+
+    building = true;
+    projectError = "";
+    firmwareResult = null;
+
+    // Capture the current editor contents so the firmware
+    // corresponds to the submitted source and hardware.
+    const submittedSource = sourceDocument.content;
+    const submittedHardware = hardwareDocument.content;
+
+    try {
+      const result = await buildProject(
+              submittedSource,
+              submittedHardware
+      );
+
+      firmwareResult = result;
+      firmwareResultsVisible = true;
+    } catch (error) {
+      reportProjectError(error);
+    } finally {
+      building = false;
+    }
+  }
+
+  function closeFirmwareResults() {
+    firmwareResultsVisible = false;
+    firmwareResult = null;
+  }
+
+  // --------------------------------------------------
+  // Layout operations
+  // --------------------------------------------------
 
   function resizeSidebar(delta: number) {
     sidebarWidth = Math.min(
@@ -617,11 +727,14 @@
   function resetLayout() {
     explorerVisible = true;
     diagnosticsVisible = true;
+
     sidebarWidth = 240;
     diagnosticsHeight = 160;
   }
 
-  // About dialog.
+  // --------------------------------------------------
+  // About dialog
+  // --------------------------------------------------
 
   function showAbout() {
     if (busy) return;
@@ -633,7 +746,9 @@
     aboutVisible = false;
   }
 
-  // Application menus.
+  // --------------------------------------------------
+  // Application menus
+  // --------------------------------------------------
 
   let menus: Menu[] = $derived([
     {
@@ -685,9 +800,18 @@
     {
       label: "Edit",
       items: [
-        { label: "Undo", disabled: true },
-        { label: "Redo", disabled: true },
-        { label: "Find...", disabled: true }
+        {
+          label: "Undo",
+          disabled: true
+        },
+        {
+          label: "Redo",
+          disabled: true
+        },
+        {
+          label: "Find...",
+          disabled: true
+        }
       ]
     },
     {
@@ -742,7 +866,9 @@
         },
         {
           label: "Build Firmware",
-          disabled: true
+          action: buildFirmware,
+          disabled: !activeProject || busy,
+          shortcut: "F9"
         },
         {
           label: "Upload Firmware",
@@ -762,7 +888,9 @@
     }
   ]);
 
-  // Keyboard shortcuts.
+  // --------------------------------------------------
+  // Keyboard shortcuts
+  // --------------------------------------------------
 
   const shortcuts: Shortcut[] = [
     {
@@ -798,6 +926,10 @@
     {
       key: "F8",
       action: generateArduinoCode
+    },
+    {
+      key: "F9",
+      action: buildFirmware
     },
     {
       key: "b",
@@ -866,6 +998,12 @@
     </div>
   {/if}
 
+  {#if building}
+    <div class="generation-status" role="status">
+      Compiling firmware with Arduino CLI...
+    </div>
+  {/if}
+
   <div class="workspace">
     {#if explorerVisible}
       <Sidebar
@@ -897,11 +1035,11 @@
         />
 
         <div class="document-toolbar">
-                    <span>
-                        {activeKind === "hardware"
-                                ? "Hardware configuration"
-                                : "Structured Text program"}
-                    </span>
+          <span>
+            {activeKind === "hardware"
+                    ? "Hardware configuration"
+                    : "Structured Text program"}
+          </span>
 
           <div class="document-actions">
             {#if activeKind === "hardware"}
@@ -922,6 +1060,16 @@
                       ? "Generating..."
                       : "Generate Arduino Code"}
             </button>
+
+            <button
+                    onclick={buildFirmware}
+                    disabled={busy}
+                    title="Build firmware (F9)"
+            >
+              {building
+                      ? "Building..."
+                      : "Build Firmware"}
+            </button>
           </div>
         </div>
 
@@ -930,9 +1078,13 @@
             <Editor
                     bind:source={activeDocument.content}
                     language={documentLanguage(
-                                activeDocument.kind
-                            )}
-                    readonly={projectBusy || generating}
+                activeDocument.kind
+              )}
+                    readonly={
+                projectBusy ||
+                generating ||
+                building
+              }
             />
           {/key}
         {/if}
@@ -988,10 +1140,10 @@
           hasValidated={isValidationCurrent}
           success={isValidationCurrent && success}
           errorCount={
-            isValidationCurrent
-                ? errors.length
-                : 0
-        }
+      isValidationCurrent
+        ? errors.length
+        : 0
+    }
           needsValidation={needsValidation}
   />
 
@@ -1028,6 +1180,13 @@
     <BuildResults
             result={compilationResult}
             onClose={closeBuildResults}
+    />
+  {/if}
+
+  {#if firmwareResultsVisible && firmwareResult}
+    <FirmwareResults
+            result={firmwareResult}
+            onClose={closeFirmwareResults}
     />
   {/if}
 </div>

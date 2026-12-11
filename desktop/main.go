@@ -21,9 +21,18 @@ func init() {
 }
 
 func main() {
+	// Initialize application services.
 	dialogService := &DialogService{}
 	lifecycleService := &LifecycleService{}
+	projectService := &ProjectService{}
 
+	// Share the active project service with the firmware
+	// service so builds use the currently opened workspace.
+	firmwareService := &FirmwareService{
+		projects: projectService,
+	}
+
+	// Create the Wails application.
 	app := application.New(application.Options{
 		Name:        "ControlForge",
 		Description: "Structured Text Development Environment",
@@ -31,10 +40,11 @@ func main() {
 		Services: []application.Service{
 			application.NewService(&GreetService{}),
 			application.NewService(&CompilerService{}),
-			application.NewService(&ProjectService{}),
+			application.NewService(projectService),
 			application.NewService(dialogService),
 			application.NewService(lifecycleService),
 			application.NewService(&HardwareService{}),
+			application.NewService(firmwareService),
 		},
 
 		Assets: application.AssetOptions{
@@ -45,6 +55,8 @@ func main() {
 			ApplicationShouldTerminateAfterLastWindowClosed: true,
 		},
 
+		// Prevent application termination until the frontend
+		// has resolved any unsaved document changes.
 		ShouldQuit: func() bool {
 			if lifecycleService.canExit() {
 				return true
@@ -56,9 +68,11 @@ func main() {
 		},
 	})
 
+	// Connect services that require the application instance.
 	dialogService.app = app
 	lifecycleService.app = app
 
+	// Create the main application window.
 	window := app.Window.NewWithOptions(
 		application.WebviewWindowOptions{
 			Title:  "ControlForge",
@@ -76,6 +90,8 @@ func main() {
 		},
 	)
 
+	// Intercept native window-close requests to protect
+	// unsaved Structured Text and hardware documents.
 	window.RegisterHook(
 		events.Common.WindowClosing,
 		func(event *application.WindowEvent) {
@@ -88,6 +104,7 @@ func main() {
 		},
 	)
 
+	// Existing application time event.
 	go func() {
 		for {
 			now := time.Now().Format(time.RFC1123)
@@ -98,6 +115,7 @@ func main() {
 		}
 	}()
 
+	// Start the application event loop.
 	if err := app.Run(); err != nil {
 		log.Fatal(err)
 	}

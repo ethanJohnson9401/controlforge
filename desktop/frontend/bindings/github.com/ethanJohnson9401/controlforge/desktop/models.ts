@@ -28,6 +28,22 @@ export interface CompilationResult {
 }
 
 /**
+ * FirmwareBuildResult contains firmware compilation results
+ * suitable for displaying in the desktop interface.
+ */
+export interface FirmwareBuildResult {
+    "success": boolean;
+    "boardName": string;
+    "fqbn": string;
+    "sketchPath": string;
+    "artifactDirectory": string;
+    "logPath": string;
+    "log": string;
+    "durationMs": number;
+    "errors": string[] | null;
+}
+
+/**
  * HardwareConfiguration is the editable frontend model.
  */
 export interface HardwareConfiguration {
@@ -94,6 +110,16 @@ export interface ProjectInfo {
 export interface ReservedPinInfo {
     "pin": number;
     "reason": string;
+}
+
+/**
+ * ToolchainInfo describes Arduino CLI availability.
+ */
+export interface ToolchainInfo {
+    "available": boolean;
+    "path": string;
+    "version": string;
+    "error": string;
 }
 
 export interface ValidationResult {

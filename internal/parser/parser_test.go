@@ -464,7 +464,7 @@ func TestParseVariableDeclaration(t *testing.T) {
 func TestInvalidVariableDeclarations(t *testing.T) {
 	tests := []string{
 		"Button BOOL;",
-		"Button : INT;",
+		"Button : UNKNOWN_TYPE;",
 		"Button : ;",
 		"Button : BOOL",
 		"Button := BOOL;",
@@ -543,7 +543,7 @@ func TestInvalidVariableBlocks(t *testing.T) {
 		"VAR",
 		"VAR A : BOOL;",
 		"VAR_INPUT TRUE : BOOL; END_VAR",
-		"VAR_INPUT A : INT; END_VAR",
+		"VAR_INPUT A : UNKNOWN_TYPE; END_VAR",
 		"VAR_OUTPUT A : BOOL END_VAR",
 		"VAR_OUTPUT A BOOL; END_VAR",
 		"VAR ; END_VAR",
@@ -700,7 +700,7 @@ func TestInvalidPrograms(t *testing.T) {
 		{"invalid name", "PROGRAM TRUE END_PROGRAM"},
 		{"missing END_PROGRAM", "PROGRAM Test"},
 		{"missing END_VAR", "PROGRAM Test VAR A : BOOL;"},
-		{"invalid declaration", "PROGRAM Test VAR A : INT; END_VAR END_PROGRAM"},
+		{"invalid declaration", "PROGRAM Test VAR A : UNKNOWN_TYPE; END_VAR END_PROGRAM"},
 		{"invalid assignment", "PROGRAM Test A := ; END_PROGRAM"},
 		{"missing semicolon", "PROGRAM Test A := TRUE END_PROGRAM"},
 		{"unexpected token", "PROGRAM Test TRUE END_PROGRAM"},

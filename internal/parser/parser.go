@@ -219,33 +219,37 @@ func (p *Parser) parseAssignmentStatement() ast.Statement {
 	return statement
 }
 
-func (p *Parser) parseVariableDeclaration(kind ast.VariableKind) *ast.VariableDeclaration {
+func (p *Parser) parseVariableDeclaration(
+	kind ast.VariableKind,
+) *ast.VariableDeclaration {
 	declaration := &ast.VariableDeclaration{
-		// Preserve the current token.
 		Token: p.currentToken,
-		// Construct the name identifier.
+
 		Name: &ast.Identifier{
 			Token: p.currentToken,
 			Value: p.currentToken.Literal,
 		},
-		// Store the provided kind.
+
 		Kind: kind,
 	}
 
-	// Validate the colon.
 	if !p.expectPeek(lexer.TokenColon) {
 		return nil
 	}
 
-	// Validate the BOOL data type.
-	if !p.expectPeek(lexer.TokenBool) {
+	// Advance to the declared primitive type.
+	p.nextToken()
+
+	if !p.currentToken.Type.IsDataType() {
+		p.currentError("data type")
+
 		return nil
 	}
 
-	// Store the normalized data type.
-	declaration.DataType = p.currentToken.Type.String()
+	// Store the canonical type spelling.
+	declaration.DataType =
+		p.currentToken.Type.String()
 
-	// Validate the semicolon.
 	if !p.expectPeek(lexer.TokenSemicolon) {
 		return nil
 	}

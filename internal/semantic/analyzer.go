@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/ethanJohnson9401/controlforge/internal/ast"
+	"github.com/ethanJohnson9401/controlforge/internal/typesystem"
 )
 
 type Analyzer struct {
@@ -27,22 +28,59 @@ func (a *Analyzer) addError(node ast.Node, msg string) {
 	a.errors = append(a.errors, errorMsg)
 }
 
-func (a *Analyzer) registerDeclaration(decl *ast.VariableDeclaration) {
+func (a *Analyzer) registerDeclaration(
+	decl *ast.VariableDeclaration,
+) {
+	if decl == nil {
+		a.errors = append(
+			a.errors,
+			"invalid nil declaration",
+		)
+
+		return
+	}
+
+	if decl.Name == nil {
+		a.addError(
+			decl,
+			"invalid declaration without a name",
+		)
+
+		return
+	}
+
+	definition, exists :=
+		typesystem.Lookup(decl.DataType)
+
+	if !exists {
+		a.addError(
+			decl,
+			fmt.Sprintf(
+				"unsupported data type %q",
+				decl.DataType,
+			),
+		)
+
+		return
+	}
+
 	symbol := Symbol{
 		Name:     decl.Name.Value,
-		DataType: decl.DataType,
+		DataType: definition.Name,
 		Kind:     decl.Kind,
 		Line:     decl.Line(),
 		Column:   decl.Column(),
 	}
 
-	success := a.symbols.Define(symbol)
-
-	if !success {
-		msg := fmt.Sprintf("duplicate declaration of variable %q", decl.Name.Value)
-		a.addError(decl, msg)
+	if !a.symbols.Define(symbol) {
+		a.addError(
+			decl,
+			fmt.Sprintf(
+				"duplicate declaration of variable %q",
+				decl.Name.Value,
+			),
+		)
 	}
-
 }
 
 func (a *Analyzer) resolveIdentifier(identifier *ast.Identifier) string {
@@ -111,14 +149,34 @@ func (a *Analyzer) analyzeExpression(expression ast.Expression) string {
 	}
 }
 
-func (a *Analyzer) analyzeAssignment(stmt *ast.AssignmentStatement) {
+func (a *Analyzer) analyzeAssignment(
+	stmt *ast.AssignmentStatement,
+) {
+	if stmt == nil || stmt.Target == nil {
+		a.errors = append(
+			a.errors,
+			"invalid assignment target",
+		)
+
+		return
+	}
+
 	sym, ok := a.symbols.Lookup(stmt.Target.Value)
 
 	if !ok {
-		msg := fmt.Sprintf("undefined variable %q", stmt.Target.Value)
+		msg := fmt.Sprintf(
+			"undefined variable %q",
+			stmt.Target.Value,
+		)
+
 		a.addError(stmt.Target, msg)
+
 	} else if sym.Kind == ast.VariableInput {
-		msg := fmt.Sprintf("cannot assign to input variable %q", stmt.Target.Value)
+		msg := fmt.Sprintf(
+			"cannot assign to input variable %q",
+			stmt.Target.Value,
+		)
+
 		a.addError(stmt.Target, msg)
 	}
 
@@ -128,9 +186,17 @@ func (a *Analyzer) analyzeAssignment(stmt *ast.AssignmentStatement) {
 		return
 	}
 
-	if sym.DataType != valueType {
-		msg := fmt.Sprintf("cannot assign %s to variable %q of type %s",
-			valueType, stmt.Target.Value, sym.DataType)
+	if !typesystem.CanAssign(
+		sym.DataType,
+		valueType,
+	) {
+		msg := fmt.Sprintf(
+			"cannot assign %s to variable %q of type %s",
+			valueType,
+			stmt.Target.Value,
+			sym.DataType,
+		)
+
 		a.addError(stmt, msg)
 	}
 }

@@ -1,32 +1,46 @@
 package lexer
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/ethanJohnson9401/controlforge/internal/typesystem"
+)
 
 var keywords = map[string]TokenType{
 	"PROGRAM":     TokenProgram,
 	"END_PROGRAM": TokenEndProgram,
-	"VAR":         TokenVar,
-	"VAR_INPUT":   TokenVarInput,
-	"VAR_OUTPUT":  TokenVarOutput,
-	"END_VAR":     TokenEndVar,
-	"BOOL":        TokenBool,
-	"TRUE":        TokenTrue,
-	"FALSE":       TokenFalse,
-	"AND":         TokenAnd,
-	"OR":          TokenOr,
-	"NOT":         TokenNot,
-	"XOR":         TokenXor,
+
+	"VAR":        TokenVar,
+	"VAR_INPUT":  TokenVarInput,
+	"VAR_OUTPUT": TokenVarOutput,
+	"END_VAR":    TokenEndVar,
+
+	typesystem.BOOL:  TokenBool,
+	typesystem.SINT:  TokenSInt,
+	typesystem.INT:   TokenInt,
+	typesystem.DINT:  TokenDInt,
+	typesystem.LINT:  TokenLInt,
+	typesystem.USINT: TokenUSInt,
+	typesystem.UINT:  TokenUInt,
+	typesystem.UDINT: TokenUDInt,
+	typesystem.ULINT: TokenULInt,
+	typesystem.REAL:  TokenReal,
+
+	"TRUE":  TokenTrue,
+	"FALSE": TokenFalse,
+
+	"AND": TokenAnd,
+	"OR":  TokenOr,
+	"NOT": TokenNot,
+	"XOR": TokenXor,
 }
 
 func LookupIdentifier(identifier string) TokenType {
-	// 1. Convert identifier to uppercase.
-	identifier = strings.ToUpper(identifier)
-	// 2. Look up the normalized string in the map.
-	value, ok := keywords[identifier]
-	// 3. If the key exists, return its token type.
-	if ok {
-		return value
+	normalized := strings.ToUpper(identifier)
+
+	if token, exists := keywords[normalized]; exists {
+		return token
 	}
-	// 4. Otherwise, return TokenIdentifier.
+
 	return TokenIdentifier
 }

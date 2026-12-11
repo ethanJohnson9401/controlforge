@@ -122,7 +122,8 @@ export interface HardwareConfiguration {
 }
 
 /**
- * HardwareMapping represents a configured GPIO assignment.
+ * HardwareMapping represents a configured GPIO assignment
+ * and its optional electronic component.
  */
 export interface HardwareMapping {
     "variable": string;
@@ -130,6 +131,7 @@ export interface HardwareMapping {
     "direction": string;
     "mode": string;
     "activeLow": boolean;
+    "component"?: hardware$0.ComponentConfig | null;
 }
 
 /**

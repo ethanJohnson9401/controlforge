@@ -11,6 +11,7 @@ export type {
     BoardFeature,
     BoardGeometry,
     BoardPeripheral,
+    ComponentConfig,
     ElectricalProfile,
     Header,
     PhysicalTerminal,

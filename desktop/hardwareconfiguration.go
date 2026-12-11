@@ -18,13 +18,15 @@ type HardwareVariable struct {
 	Direction string `json:"direction"`
 }
 
-// HardwareMapping represents a configured GPIO assignment.
+// HardwareMapping represents a configured GPIO assignment
+// and its optional electronic component.
 type HardwareMapping struct {
-	Variable  string `json:"variable"`
-	Pin       int    `json:"pin"`
-	Direction string `json:"direction"`
-	Mode      string `json:"mode"`
-	ActiveLow bool   `json:"activeLow"`
+	Variable  string                    `json:"variable"`
+	Pin       int                       `json:"pin"`
+	Direction string                    `json:"direction"`
+	Mode      string                    `json:"mode"`
+	ActiveLow bool                      `json:"activeLow"`
+	Component *hardware.ComponentConfig `json:"component,omitempty"`
 }
 
 // HardwareConfiguration is the editable frontend model.
@@ -77,11 +79,14 @@ func (s *HardwareService) DiscoverVariables(
 			continue
 		}
 
-		variables = append(variables, HardwareVariable{
-			Name:      declaration.Name.Value,
-			DataType:  declaration.DataType,
-			Direction: direction,
-		})
+		variables = append(
+			variables,
+			HardwareVariable{
+				Name:      declaration.Name.Value,
+				DataType:  declaration.DataType,
+				Direction: direction,
+			},
+		)
 	}
 
 	return HardwareVariablesResult{
@@ -95,7 +100,10 @@ func (s *HardwareService) DiscoverVariables(
 func (s *HardwareService) ParseConfiguration(
 	source string,
 ) (HardwareConfiguration, error) {
-	config, err := hardware.ParseConfig([]byte(source))
+	config, err := hardware.ParseConfig(
+		[]byte(source),
+	)
+
 	if err != nil {
 		return HardwareConfiguration{}, err
 	}
@@ -103,26 +111,33 @@ func (s *HardwareService) ParseConfiguration(
 	mappings := make([]HardwareMapping, 0)
 
 	for name, input := range config.Inputs {
-		mappings = append(mappings, HardwareMapping{
-			Variable:  name,
-			Pin:       *input.Pin,
-			Direction: "input",
-			Mode:      input.Mode,
-			ActiveLow: input.ActiveLow,
-		})
+		mappings = append(
+			mappings,
+			HardwareMapping{
+				Variable:  name,
+				Pin:       *input.Pin,
+				Direction: "input",
+				Mode:      input.Mode,
+				ActiveLow: input.ActiveLow,
+				Component: input.Component.Clone(),
+			},
+		)
 	}
 
 	for name, output := range config.Outputs {
-		mappings = append(mappings, HardwareMapping{
-			Variable:  name,
-			Pin:       *output.Pin,
-			Direction: "output",
-			Mode:      "",
-			ActiveLow: output.ActiveLow,
-		})
+		mappings = append(
+			mappings,
+			HardwareMapping{
+				Variable:  name,
+				Pin:       *output.Pin,
+				Direction: "output",
+				Mode:      "",
+				ActiveLow: output.ActiveLow,
+				Component: output.Component.Clone(),
+			},
+		)
 	}
 
-	// Map iteration order is not deterministic.
 	sort.Slice(mappings, func(i, j int) bool {
 		if mappings[i].Direction != mappings[j].Direction {
 			return mappings[i].Direction <
@@ -139,10 +154,8 @@ func (s *HardwareService) ParseConfiguration(
 	}, nil
 }
 
-// SerializeConfiguration converts the frontend model to YAML.
-//
-// Structural checks prevent accidental loss of mappings.
-// Full hardware validation remains the compiler's responsibility.
+// SerializeConfiguration converts the frontend model
+// to YAML while preserving optional component metadata.
 func (s *HardwareService) SerializeConfiguration(
 	configuration HardwareConfiguration,
 ) (string, error) {
@@ -192,12 +205,14 @@ func (s *HardwareService) SerializeConfiguration(
 				Pin:       &pin,
 				Mode:      mapping.Mode,
 				ActiveLow: mapping.ActiveLow,
+				Component: mapping.Component.Clone(),
 			}
 
 		case "output":
 			config.Outputs[name] = hardware.OutputConfig{
 				Pin:       &pin,
 				ActiveLow: mapping.ActiveLow,
+				Component: mapping.Component.Clone(),
 			}
 
 		default:
@@ -210,6 +225,7 @@ func (s *HardwareService) SerializeConfiguration(
 	}
 
 	data, err := hardware.MarshalConfig(config)
+
 	if err != nil {
 		return "", err
 	}

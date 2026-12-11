@@ -46,6 +46,18 @@ export interface BoardPeripheral {
 }
 
 /**
+ * ComponentConfig describes the electronic component
+ * associated with a hardware mapping.
+ * 
+ * Component-specific validation is performed separately
+ * by the components package to avoid circular dependencies.
+ */
+export interface ComponentConfig {
+    "type": string;
+    "parameters": { [_ in string]?: number } | null;
+}
+
+/**
  * ElectricalProfile describes the electrical
  * specifications of a target board.
  */

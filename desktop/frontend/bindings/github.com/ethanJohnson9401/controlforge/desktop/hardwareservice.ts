@@ -53,10 +53,8 @@ export function ParseConfiguration(source: string): $CancellablePromise<$models.
 }
 
 /**
- * SerializeConfiguration converts the frontend model to YAML.
- * 
- * Structural checks prevent accidental loss of mappings.
- * Full hardware validation remains the compiler's responsibility.
+ * SerializeConfiguration converts the frontend model
+ * to YAML while preserving optional component metadata.
  */
 export function SerializeConfiguration(configuration: $models.HardwareConfiguration): $CancellablePromise<string> {
     return $Call.ByID(3942481561, configuration);

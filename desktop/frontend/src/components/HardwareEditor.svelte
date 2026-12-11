@@ -118,7 +118,15 @@
                     pin: mapping.pin,
                     direction: mapping.direction,
                     mode: mapping.mode,
-                    activeLow: mapping.activeLow
+                    activeLow: mapping.activeLow,
+                        component: mapping.component
+                            ? {
+                                ...mapping.component,
+                                parameters: {
+                                    ...mapping.component.parameters
+                                }
+                            }
+                            : undefined
                 }))
             };
 
@@ -298,7 +306,15 @@
                         pin: mapping.pin,
                         direction: mapping.direction,
                         mode: mapping.mode,
-                        activeLow: mapping.activeLow
+                        activeLow: mapping.activeLow,
+                        component: mapping.component
+                            ? {
+                                ...mapping.component,
+                                parameters: {
+                                    ...mapping.component.parameters
+                                }
+                            }
+                            : undefined
                     })
                 )
             };

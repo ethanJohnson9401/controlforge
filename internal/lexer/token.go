@@ -37,6 +37,12 @@ const (
 	TokenUDInt
 	TokenULInt
 	TokenReal
+
+	// Numeric literals and arithmetic signs.
+	TokenIntegerLiteral
+	TokenRealLiteral
+	TokenPlus
+	TokenMinus
 )
 
 func (t TokenType) String() string {
@@ -101,6 +107,17 @@ func (t TokenType) String() string {
 		return "ULINT"
 	case TokenReal:
 		return "REAL"
+	case TokenIntegerLiteral:
+		return "INTEGER_LITERAL"
+
+	case TokenRealLiteral:
+		return "REAL_LITERAL"
+
+	case TokenPlus:
+		return "+"
+
+	case TokenMinus:
+		return "-"
 	default:
 		return "UNKNOWN"
 	}

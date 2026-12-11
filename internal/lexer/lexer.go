@@ -182,6 +182,12 @@ func (l *Lexer) readSymbol() Token {
 	case eofRune:
 		tokenType = TokenEOF
 		literal = ""
+
+	case '+':
+		tokenType = TokenPlus
+
+	case '-':
+		tokenType = TokenMinus
 	}
 
 	if tokenType == TokenAssign {
@@ -216,6 +222,10 @@ func (l *Lexer) NextToken() Token {
 			Line:    startLine,
 			Column:  startColumn,
 		}
+	}
+
+	if isDigit(l.current()) {
+		return l.readNumericLiteral()
 	}
 
 	return l.readSymbol()

@@ -90,6 +90,22 @@ func (p *Parser) parseBooleanLiteral() ast.Expression {
 	}
 }
 
+func (p *Parser) parseNumericLiteral() ast.Expression {
+	kind := ast.NumericInteger
+
+	if p.currentTokenIs(lexer.TokenRealLiteral) {
+		kind = ast.NumericReal
+	}
+
+	return &ast.NumericLiteral{
+		Token: p.currentToken,
+
+		Text: p.currentToken.Literal,
+
+		Kind: kind,
+	}
+}
+
 func (p *Parser) parseUnaryExpression() ast.Expression {
 	expression := &ast.UnaryExpression{
 		Token:    p.currentToken,
@@ -161,7 +177,15 @@ func (p *Parser) parseExpression(precedence int) ast.Expression {
 	case lexer.TokenTrue, lexer.TokenFalse:
 		left = p.parseBooleanLiteral()
 
-	case lexer.TokenNot:
+	case lexer.TokenIntegerLiteral,
+		lexer.TokenRealLiteral:
+
+		left = p.parseNumericLiteral()
+
+	case lexer.TokenNot,
+		lexer.TokenPlus,
+		lexer.TokenMinus:
+
 		left = p.parseUnaryExpression()
 
 	case lexer.TokenLeftParen:

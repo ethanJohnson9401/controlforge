@@ -28,3 +28,19 @@ export function BuildProject(source: string, hardwareSource: string): $Cancellab
 export function DetectToolchain(): $CancellablePromise<$models.ToolchainInfo> {
     return $Call.ByID(2990519122);
 }
+
+/**
+ * DiscoverDevices identifies connected devices and checks
+ * compatibility against the submitted project contents.
+ */
+export function DiscoverDevices(source: string, hardwareSource: string): $CancellablePromise<$models.DeviceDiscoveryResult> {
+    return $Call.ByID(671915882, source, hardwareSource);
+}
+
+/**
+ * UploadProject builds fresh firmware and uploads it
+ * to an explicitly selected compatible device.
+ */
+export function UploadProject(source: string, hardwareSource: string, address: string, hardwareID: string, expectedFQBN: string): $CancellablePromise<$models.FirmwareUploadResult> {
+    return $Call.ByID(2733807826, source, hardwareSource, address, hardwareID, expectedFQBN);
+}

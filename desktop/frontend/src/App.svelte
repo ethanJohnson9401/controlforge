@@ -40,14 +40,20 @@
     EditorDocument
   } from "./types/document";
 
+  import {
+    buildProject,
+    uploadProject
+  } from "./services/firmware";
+
+  import type {
+    FirmwareBuildResult,
+    FirmwareDevice,
+    FirmwareUploadResult
+  } from "./services/firmware";
+
   import { handleShortcut } from "./services/shortcuts";
   import type { Shortcut } from "./services/shortcuts";
   import type { Menu } from "./types/menu";
-
-  import { buildProject } from "./services/firmware";
-  import type {
-    FirmwareBuildResult
-  } from "./services/firmware";
 
   import Toolbar from "./components/Toolbar.svelte";
   import Editor from "./components/Editor.svelte";
@@ -63,6 +69,8 @@
   import HardwareEditor from "./components/HardwareEditor.svelte";
   import BuildResults from "./components/BuildResults.svelte";
   import FirmwareResults from "./components/FirmwareResults.svelte";
+  import UploadDialog from "./components/UploadDialog.svelte";
+  import UploadResults from "./components/UploadResults.svelte";
 
   // Layout constraints.
 
@@ -119,6 +127,7 @@
   let validating = $state(false);
   let generating = $state(false);
   let building = $state(false);
+  let uploading = $state(false);
 
   let validatedSource = $state<string | null>(null);
   let validatedHardware = $state<string | null>(null);
@@ -144,6 +153,23 @@
   let firmwareResult =
           $state<FirmwareBuildResult | null>(null);
 
+  let uploadResult =
+          $state<FirmwareUploadResult | null>(null);
+
+  let uploadTarget = $state("");
+
+  // Capture the precise editor contents used for
+  // device discovery and the subsequent upload.
+
+  interface UploadSnapshot {
+    projectRoot: string;
+    source: string;
+    hardware: string;
+  }
+
+  let uploadSnapshot =
+          $state<UploadSnapshot | null>(null);
+
   // Layout state.
 
   let diagnosticsHeight = $state(160);
@@ -160,6 +186,8 @@
   let hardwareEditorVisible = $state(false);
   let buildResultsVisible = $state(false);
   let firmwareResultsVisible = $state(false);
+  let uploadDialogVisible = $state(false);
+  let uploadResultsVisible = $state(false);
 
   let pendingAction:
           (() => void | Promise<void>) | null = null;
@@ -171,17 +199,18 @@
           validating ||
           generating ||
           building ||
+          uploading ||
           newProjectVisible ||
           unsavedDialogVisible ||
           hardwareEditorVisible ||
           buildResultsVisible ||
           firmwareResultsVisible ||
+          uploadDialogVisible ||
+          uploadResultsVisible ||
           aboutVisible
   );
 
-  // --------------------------------------------------
-  // Document selection
-  // --------------------------------------------------
+  // Document selection.
 
   function selectDocument(kind: DocumentKind) {
     if (busy) return;
@@ -191,9 +220,7 @@
     }
   }
 
-  // --------------------------------------------------
-  // Unsaved changes protection
-  // --------------------------------------------------
+  // Unsaved changes protection.
 
   function withUnsavedProtection(
           action: () => void | Promise<void>
@@ -238,9 +265,7 @@
     await continuePendingAction();
   }
 
-  // --------------------------------------------------
-  // Workspace helpers
-  // --------------------------------------------------
+  // Workspace helpers.
 
   function resetValidation() {
     errors = [];
@@ -254,6 +279,13 @@
 
     firmwareResult = null;
     firmwareResultsVisible = false;
+
+    uploadResult = null;
+    uploadResultsVisible = false;
+
+    uploadDialogVisible = false;
+    uploadSnapshot = null;
+    uploadTarget = "";
   }
 
   function applyProject(
@@ -297,20 +329,16 @@
 
     try {
       await operation();
-
       return true;
     } catch (error) {
       reportProjectError(error);
-
       return false;
     } finally {
       projectBusy = false;
     }
   }
 
-  // --------------------------------------------------
-  // Project creation
-  // --------------------------------------------------
+  // Project creation.
 
   function showNewProject() {
     withUnsavedProtection(() => {
@@ -323,7 +351,8 @@
             projectBusy ||
             validating ||
             generating ||
-            building
+            building ||
+            uploading
     ) {
       return;
     }
@@ -348,9 +377,7 @@
     });
   }
 
-  // --------------------------------------------------
-  // Project opening
-  // --------------------------------------------------
+  // Project opening.
 
   function openExistingProject() {
     withUnsavedProtection(openProjectInternal);
@@ -374,9 +401,7 @@
     });
   }
 
-  // --------------------------------------------------
-  // Document saving
-  // --------------------------------------------------
+  // Document saving.
 
   async function saveDocument(
           document: EditorDocument
@@ -395,7 +420,6 @@
         break;
     }
 
-    // Update the baseline only after a successful save.
     document.baseline = content;
   }
 
@@ -421,9 +445,7 @@
     return saveDocuments(documents);
   }
 
-  // --------------------------------------------------
-  // Project closing
-  // --------------------------------------------------
+  // Project closing.
 
   function closeCurrentProject() {
     if (!activeProject) return;
@@ -445,9 +467,7 @@
     });
   }
 
-  // --------------------------------------------------
-  // Application lifecycle
-  // --------------------------------------------------
+  // Application lifecycle.
 
   function exitApplication() {
     withUnsavedProtection(exitApplicationInternal);
@@ -469,6 +489,13 @@
 
   onMount(() => {
     const unsubscribe = onExitRequested(() => {
+      // Never interrupt an active firmware upload
+      // through an ordinary window-close request.
+
+      if (uploading || building) {
+        return;
+      }
+
       if (aboutVisible) {
         aboutVisible = false;
       }
@@ -481,15 +508,21 @@
         closeFirmwareResults();
       }
 
+      if (uploadDialogVisible) {
+        closeUploadDialog();
+      }
+
+      if (uploadResultsVisible) {
+        closeUploadResults();
+      }
+
       exitApplication();
     });
 
     return unsubscribe;
   });
 
-  // --------------------------------------------------
-  // Graphical hardware configuration
-  // --------------------------------------------------
+  // Graphical hardware configuration.
 
   function showHardwareEditor() {
     if (
@@ -512,17 +545,13 @@
   function applyHardwareConfiguration(yaml: string) {
     if (!hardwareDocument) return;
 
-    // Update the editor buffer without automatically
-    // saving the configuration to disk.
     hardwareDocument.content = yaml;
 
     activeKind = "hardware";
     hardwareEditorVisible = false;
   }
 
-  // --------------------------------------------------
-  // Compiler helpers
-  // --------------------------------------------------
+  // Compiler helpers.
 
   function reportCompilerError(error: unknown) {
     success = false;
@@ -549,9 +578,7 @@
     errors = diagnostics;
   }
 
-  // --------------------------------------------------
-  // Project validation
-  // --------------------------------------------------
+  // Project validation.
 
   async function validateSource() {
     if (
@@ -590,9 +617,7 @@
     }
   }
 
-  // --------------------------------------------------
-  // Arduino code generation
-  // --------------------------------------------------
+  // Arduino code generation.
 
   async function generateArduinoCode() {
     if (
@@ -608,8 +633,6 @@
     projectError = "";
     compilationResult = null;
 
-    // Generate code from current editor contents,
-    // including unsaved changes.
     const submittedSource = sourceDocument.content;
     const submittedHardware = hardwareDocument.content;
 
@@ -649,9 +672,7 @@
     compilationResult = null;
   }
 
-  // --------------------------------------------------
-  // Firmware compilation
-  // --------------------------------------------------
+  // Firmware compilation.
 
   async function buildFirmware() {
     if (
@@ -667,18 +688,15 @@
     projectError = "";
     firmwareResult = null;
 
-    // Capture the current editor contents so the firmware
-    // corresponds to the submitted source and hardware.
     const submittedSource = sourceDocument.content;
     const submittedHardware = hardwareDocument.content;
 
     try {
-      const result = await buildProject(
+      firmwareResult = await buildProject(
               submittedSource,
               submittedHardware
       );
 
-      firmwareResult = result;
       firmwareResultsVisible = true;
     } catch (error) {
       reportProjectError(error);
@@ -692,9 +710,115 @@
     firmwareResult = null;
   }
 
-  // --------------------------------------------------
-  // Layout operations
-  // --------------------------------------------------
+  // Firmware device selection.
+
+  function showUploadDialog() {
+    if (
+            busy ||
+            !activeProject ||
+            !sourceDocument ||
+            !hardwareDocument
+    ) {
+      return;
+    }
+
+    projectError = "";
+    uploadResult = null;
+
+    uploadSnapshot = {
+      projectRoot: activeProject.root,
+      source: sourceDocument.content,
+      hardware: hardwareDocument.content
+    };
+
+    uploadDialogVisible = true;
+  }
+
+  function closeUploadDialog() {
+    uploadDialogVisible = false;
+    uploadSnapshot = null;
+  }
+
+  // Firmware uploading.
+
+  async function uploadFirmware(
+          device: FirmwareDevice,
+          expectedFQBN: string
+  ) {
+    if (
+            uploading ||
+            building ||
+            projectBusy ||
+            !uploadDialogVisible ||
+            !uploadSnapshot ||
+            !activeProject ||
+            !sourceDocument ||
+            !hardwareDocument
+    ) {
+      return;
+    }
+
+    if (!device.compatible || !expectedFQBN) {
+      return;
+    }
+
+    const snapshot = {
+      ...uploadSnapshot
+    };
+
+    // Do not upload if the workspace has changed
+    // since selecting the target device.
+
+    if (
+            activeProject.root !== snapshot.projectRoot ||
+            sourceDocument.content !== snapshot.source ||
+            hardwareDocument.content !== snapshot.hardware
+    ) {
+      closeUploadDialog();
+
+      reportProjectError(
+              "Project contents changed. Select the device again."
+      );
+
+      return;
+    }
+
+    // Set the operation state before closing the
+    // device dialog, keeping the workspace locked.
+
+    uploading = true;
+    uploadTarget = device.address;
+
+    uploadDialogVisible = false;
+    uploadSnapshot = null;
+
+    uploadResult = null;
+    projectError = "";
+
+    try {
+      uploadResult = await uploadProject(
+              snapshot.source,
+              snapshot.hardware,
+              device.address,
+              device.hardwareId,
+              expectedFQBN
+      );
+
+      uploadResultsVisible = true;
+    } catch (error) {
+      reportProjectError(error);
+    } finally {
+      uploading = false;
+      uploadTarget = "";
+    }
+  }
+
+  function closeUploadResults() {
+    uploadResultsVisible = false;
+    uploadResult = null;
+  }
+
+  // Layout operations.
 
   function resizeSidebar(delta: number) {
     sidebarWidth = Math.min(
@@ -732,9 +856,7 @@
     diagnosticsHeight = 160;
   }
 
-  // --------------------------------------------------
-  // About dialog
-  // --------------------------------------------------
+  // About dialog.
 
   function showAbout() {
     if (busy) return;
@@ -746,9 +868,7 @@
     aboutVisible = false;
   }
 
-  // --------------------------------------------------
-  // Application menus
-  // --------------------------------------------------
+  // Application menus.
 
   let menus: Menu[] = $derived([
     {
@@ -800,18 +920,9 @@
     {
       label: "Edit",
       items: [
-        {
-          label: "Undo",
-          disabled: true
-        },
-        {
-          label: "Redo",
-          disabled: true
-        },
-        {
-          label: "Find...",
-          disabled: true
-        }
+        { label: "Undo", disabled: true },
+        { label: "Redo", disabled: true },
+        { label: "Find...", disabled: true }
       ]
     },
     {
@@ -871,8 +982,10 @@
           shortcut: "F9"
         },
         {
-          label: "Upload Firmware",
-          disabled: true
+          label: "Upload Firmware...",
+          action: showUploadDialog,
+          disabled: !activeProject || busy,
+          shortcut: "F10"
         }
       ]
     },
@@ -888,9 +1001,7 @@
     }
   ]);
 
-  // --------------------------------------------------
-  // Keyboard shortcuts
-  // --------------------------------------------------
+  // Keyboard shortcuts.
 
   const shortcuts: Shortcut[] = [
     {
@@ -930,6 +1041,10 @@
     {
       key: "F9",
       action: buildFirmware
+    },
+    {
+      key: "F10",
+      action: showUploadDialog
     },
     {
       key: "b",
@@ -993,14 +1108,35 @@
   {/if}
 
   {#if generating}
-    <div class="generation-status" role="status">
+    <div class="operation-status" role="status">
+      <span class="spinner"></span>
+
       Generating Arduino code and pinout report...
     </div>
   {/if}
 
   {#if building}
-    <div class="generation-status" role="status">
+    <div class="operation-status" role="status">
+      <span class="spinner"></span>
+
       Compiling firmware with Arduino CLI...
+    </div>
+  {/if}
+
+  {#if uploading}
+    <div class="operation-status" role="status">
+      <span class="spinner"></span>
+
+      <div class="operation-details">
+        <strong>
+          Building and uploading firmware...
+        </strong>
+
+        <span>
+          Target: {uploadTarget}.
+          Do not disconnect the Arduino.
+        </span>
+      </div>
     </div>
   {/if}
 
@@ -1070,6 +1206,17 @@
                       ? "Building..."
                       : "Build Firmware"}
             </button>
+
+            <button
+                    class="upload-button"
+                    onclick={showUploadDialog}
+                    disabled={busy}
+                    title="Upload firmware (F10)"
+            >
+              {uploading
+                      ? "Uploading..."
+                      : "Upload Firmware"}
+            </button>
           </div>
         </div>
 
@@ -1083,11 +1230,14 @@
                     readonly={
                 projectBusy ||
                 generating ||
-                building
+                building ||
+                uploading ||
+                uploadDialogVisible
               }
             />
           {/key}
         {/if}
+
       {:else}
         <section class="welcome">
           <h1>ControlForge</h1>
@@ -1189,6 +1339,22 @@
             onClose={closeFirmwareResults}
     />
   {/if}
+
+  {#if uploadDialogVisible && uploadSnapshot}
+    <UploadDialog
+            source={uploadSnapshot.source}
+            hardware={uploadSnapshot.hardware}
+            onUpload={uploadFirmware}
+            onClose={closeUploadDialog}
+    />
+  {/if}
+
+  {#if uploadResultsVisible && uploadResult}
+    <UploadResults
+            result={uploadResult}
+            onClose={closeUploadResults}
+    />
+  {/if}
 </div>
 
 <style>
@@ -1236,12 +1402,48 @@
     flex-shrink: 0;
   }
 
-  .generation-status {
+  .operation-status {
+    display: flex;
+    align-items: center;
+    gap: var(--space-md);
     padding: var(--space-md);
     background: var(--bg-toolbar);
     border-bottom: 1px solid var(--border-color);
     color: var(--text-secondary);
     font-size: 13px;
+  }
+
+  .operation-details {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xs);
+  }
+
+  .operation-details span {
+    font-size: 12px;
+  }
+
+  .spinner {
+    width: 14px;
+    height: 14px;
+    flex-shrink: 0;
+    box-sizing: border-box;
+    border: 2px solid var(--border-color);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .spinner {
+      animation: none;
+    }
   }
 
   .document-toolbar {
@@ -1266,6 +1468,11 @@
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-sm);
+  }
+
+  .upload-button:not(:disabled) {
+    background: var(--accent);
+    color: white;
   }
 
   .welcome {

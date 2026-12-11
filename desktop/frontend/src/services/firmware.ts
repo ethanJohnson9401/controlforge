@@ -5,12 +5,18 @@ import {
 
 import type {
     ToolchainInfo,
-    FirmwareBuildResult
+    FirmwareBuildResult,
+    FirmwareDevice,
+    DeviceDiscoveryResult,
+    FirmwareUploadResult
 } from "../../bindings/github.com/ethanJohnson9401/controlforge/desktop";
 
 export type {
     ToolchainInfo,
-    FirmwareBuildResult
+    FirmwareBuildResult,
+    FirmwareDevice,
+    DeviceDiscoveryResult,
+    FirmwareUploadResult
 };
 
 export class FirmwareServiceError extends Error {
@@ -50,7 +56,42 @@ export function buildProject(
     hardware: string
 ): Promise<FirmwareBuildResult> {
     return execute(
-        () => FirmwareService.BuildProject(source, hardware),
+        () => FirmwareService.BuildProject(
+            source,
+            hardware
+        ),
         "Unable to build firmware"
+    );
+}
+
+export function discoverDevices(
+    source: string,
+    hardware: string
+): Promise<DeviceDiscoveryResult> {
+    return execute(
+        () => FirmwareService.DiscoverDevices(
+            source,
+            hardware
+        ),
+        "Unable to discover connected devices"
+    );
+}
+
+export function uploadProject(
+    source: string,
+    hardware: string,
+    address: string,
+    hardwareId: string,
+    expectedFQBN: string
+): Promise<FirmwareUploadResult> {
+    return execute(
+        () => FirmwareService.UploadProject(
+            source,
+            hardware,
+            address,
+            hardwareId,
+            expectedFQBN
+        ),
+        "Unable to upload firmware"
     );
 }

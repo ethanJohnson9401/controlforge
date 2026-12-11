@@ -28,6 +28,18 @@ export interface CompilationResult {
 }
 
 /**
+ * DeviceDiscoveryResult describes available devices
+ * and their compatibility with the current project.
+ */
+export interface DeviceDiscoveryResult {
+    "success": boolean;
+    "boardName": string;
+    "fqbn": string;
+    "devices": FirmwareDevice[] | null;
+    "errors": string[] | null;
+}
+
+/**
  * FirmwareBuildResult contains firmware compilation results
  * suitable for displaying in the desktop interface.
  */
@@ -40,6 +52,41 @@ export interface FirmwareBuildResult {
     "logPath": string;
     "log": string;
     "durationMs": number;
+    "errors": string[] | null;
+}
+
+/**
+ * FirmwareDevice describes a detected communication port.
+ */
+export interface FirmwareDevice {
+    "address": string;
+    "label": string;
+    "protocol": string;
+    "protocolLabel": string;
+    "hardwareId": string;
+    "boardName": string;
+    "compatible": boolean;
+    "identified": boolean;
+}
+
+/**
+ * FirmwareUploadResult contains the complete result
+ * of a build-and-upload operation.
+ */
+export interface FirmwareUploadResult {
+    "success": boolean;
+    "buildSucceeded": boolean;
+    "boardName": string;
+    "fqbn": string;
+    "port": string;
+    "sketchPath": string;
+    "artifactDirectory": string;
+    "buildLog": string;
+    "buildLogPath": string;
+    "uploadLog": string;
+    "uploadLogPath": string;
+    "buildDurationMs": number;
+    "uploadDurationMs": number;
     "errors": string[] | null;
 }
 

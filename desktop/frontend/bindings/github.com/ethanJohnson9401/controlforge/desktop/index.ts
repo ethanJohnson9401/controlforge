@@ -21,7 +21,10 @@ export {
 export type {
     BoardInfo,
     CompilationResult,
+    DeviceDiscoveryResult,
     FirmwareBuildResult,
+    FirmwareDevice,
+    FirmwareUploadResult,
     HardwareConfiguration,
     HardwareMapping,
     HardwareVariable,

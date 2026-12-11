@@ -17,9 +17,7 @@
     selectProjectDirectory
   } from "./services/project";
 
-  import type {
-    ProjectInfo
-  } from "./services/project";
+  import type { ProjectInfo } from "./services/project";
 
   import {
     requestExit,
@@ -37,14 +35,8 @@
     EditorDocument
   } from "./types/document";
 
-  import {
-    handleShortcut
-  } from "./services/shortcuts";
-
-  import type {
-    Shortcut
-  } from "./services/shortcuts";
-
+  import { handleShortcut } from "./services/shortcuts";
+  import type { Shortcut } from "./services/shortcuts";
   import type { Menu } from "./types/menu";
 
   import Toolbar from "./components/Toolbar.svelte";
@@ -58,8 +50,7 @@
   import AboutDialog from "./components/AboutDialog.svelte";
   import NewProjectDialog from "./components/NewProjectDialog.svelte";
   import UnsavedChangesDialog from "./components/UnsavedChangesDialog.svelte";
-
-  // Layout constraints.
+  import HardwareEditor from "./components/HardwareEditor.svelte";
 
   const MIN_SIDEBAR_WIDTH = 160;
   const MAX_SIDEBAR_WIDTH = 480;
@@ -78,21 +69,15 @@
   let activeKind = $state<DocumentKind>("source");
 
   let activeDocument = $derived(
-          documents.find(
-                  document => document.kind === activeKind
-          )
+          documents.find(item => item.kind === activeKind)
   );
 
   let sourceDocument = $derived(
-          documents.find(
-                  document => document.kind === "source"
-          )
+          documents.find(item => item.kind === "source")
   );
 
   let hardwareDocument = $derived(
-          documents.find(
-                  document => document.kind === "hardware"
-          )
+          documents.find(item => item.kind === "hardware")
   );
 
   let isModified = $derived(
@@ -108,7 +93,7 @@
   let modifiedFilenames = $derived(
           documents
                   .filter(isDocumentModified)
-                  .map(document => document.filename)
+                  .map(item => item.filename)
                   .join(", ")
   );
 
@@ -149,38 +134,31 @@
   let aboutVisible = $state(false);
   let newProjectVisible = $state(false);
   let unsavedDialogVisible = $state(false);
+  let hardwareEditorVisible = $state(false);
 
   let pendingAction:
           (() => void | Promise<void>) | null = null;
-
-  // Prevent overlapping workspace operations.
 
   let busy = $derived(
           projectBusy ||
           validating ||
           newProjectVisible ||
-          unsavedDialogVisible
+          unsavedDialogVisible ||
+          hardwareEditorVisible ||
+          aboutVisible
   );
 
-  // --------------------------------------------------
-  // Document selection
-  // --------------------------------------------------
+  // Document selection.
 
   function selectDocument(kind: DocumentKind) {
     if (busy) return;
 
-    const document = documents.find(
-            item => item.kind === kind
-    );
-
-    if (!document) return;
-
-    activeKind = kind;
+    if (documents.some(item => item.kind === kind)) {
+      activeKind = kind;
+    }
   }
 
-  // --------------------------------------------------
-  // Unsaved changes protection
-  // --------------------------------------------------
+  // Unsaved changes protection.
 
   function withUnsavedProtection(
           action: () => void | Promise<void>
@@ -215,8 +193,6 @@
   async function saveAndContinue() {
     unsavedDialogVisible = false;
 
-    // Protect every modified document, not just
-    // the currently selected editor tab.
     const saved = await saveAllDocuments();
 
     if (!saved) {
@@ -227,14 +203,11 @@
     await continuePendingAction();
   }
 
-  // --------------------------------------------------
-  // Workspace helpers
-  // --------------------------------------------------
+  // Workspace helpers.
 
   function resetValidation() {
     errors = [];
     success = false;
-
     validatedSource = null;
     validatedHardware = null;
   }
@@ -260,7 +233,6 @@
     ];
 
     activeKind = "source";
-
     resetValidation();
   }
 
@@ -272,9 +244,24 @@
     console.error(error);
   }
 
-  // --------------------------------------------------
-  // Project creation
-  // --------------------------------------------------
+  async function runProjectOperation(
+          operation: () => Promise<void>
+  ): Promise<boolean> {
+    projectBusy = true;
+    projectError = "";
+
+    try {
+      await operation();
+      return true;
+    } catch (error) {
+      reportProjectError(error);
+      return false;
+    } finally {
+      projectBusy = false;
+    }
+  }
+
+  // Project creation and opening.
 
   function showNewProject() {
     withUnsavedProtection(() => {
@@ -286,13 +273,10 @@
     if (projectBusy || validating) return;
 
     newProjectVisible = false;
-    projectBusy = true;
-    projectError = "";
 
-    try {
+    await runProjectOperation(async () => {
       const parent = await selectProjectParent();
 
-      // Native directory selection was cancelled.
       if (!parent) return;
 
       const document = await createProjectDocument(
@@ -305,16 +289,8 @@
               document.source,
               document.hardware
       );
-    } catch (error) {
-      reportProjectError(error);
-    } finally {
-      projectBusy = false;
-    }
+    });
   }
-
-  // --------------------------------------------------
-  // Project opening
-  // --------------------------------------------------
 
   function openExistingProject() {
     withUnsavedProtection(openProjectInternal);
@@ -323,13 +299,9 @@
   async function openProjectInternal() {
     if (busy) return;
 
-    projectBusy = true;
-    projectError = "";
-
-    try {
+    await runProjectOperation(async () => {
       const root = await selectProjectDirectory();
 
-      // Preserve the current workspace if cancelled.
       if (!root) return;
 
       const document = await openProjectDocument(root);
@@ -339,25 +311,16 @@
               document.source,
               document.hardware
       );
-    } catch (error) {
-      reportProjectError(error);
-    } finally {
-      projectBusy = false;
-    }
+    });
   }
 
-  // --------------------------------------------------
-  // Document saving
-  // --------------------------------------------------
+  // Document saving.
 
   async function saveDocument(
           document: EditorDocument
   ): Promise<void> {
-    if (!isDocumentModified(document)) {
-      return;
-    }
+    if (!isDocumentModified(document)) return;
 
-    // Capture the exact content being persisted.
     const content = document.content;
 
     switch (document.kind) {
@@ -370,39 +333,23 @@
         break;
     }
 
-    // Only update the baseline after a successful save.
     document.baseline = content;
   }
 
   async function saveDocuments(
           targets: EditorDocument[]
   ): Promise<boolean> {
-    if (!activeProject || busy) {
-      return false;
-    }
+    if (!activeProject || busy) return false;
 
-    projectBusy = true;
-    projectError = "";
-
-    try {
+    return runProjectOperation(async () => {
       for (const document of targets) {
         await saveDocument(document);
       }
-
-      return true;
-    } catch (error) {
-      reportProjectError(error);
-
-      return false;
-    } finally {
-      projectBusy = false;
-    }
+    });
   }
 
   async function saveCurrentDocument(): Promise<boolean> {
-    if (!activeDocument) {
-      return false;
-    }
+    if (!activeDocument) return false;
 
     return saveDocuments([activeDocument]);
   }
@@ -411,9 +358,7 @@
     return saveDocuments(documents);
   }
 
-  // --------------------------------------------------
-  // Project closing
-  // --------------------------------------------------
+  // Project closing.
 
   function closeCurrentProject() {
     if (!activeProject) return;
@@ -424,10 +369,7 @@
   async function closeProjectInternal() {
     if (!activeProject || busy) return;
 
-    projectBusy = true;
-    projectError = "";
-
-    try {
+    await runProjectOperation(async () => {
       await closeProject();
 
       activeProject = null;
@@ -435,16 +377,10 @@
       activeKind = "source";
 
       resetValidation();
-    } catch (error) {
-      reportProjectError(error);
-    } finally {
-      projectBusy = false;
-    }
+    });
   }
 
-  // --------------------------------------------------
-  // Application lifecycle
-  // --------------------------------------------------
+  // Application lifecycle.
 
   function exitApplication() {
     withUnsavedProtection(exitApplicationInternal);
@@ -476,9 +412,38 @@
     return unsubscribe;
   });
 
-  // --------------------------------------------------
-  // Compiler operations
-  // --------------------------------------------------
+  // Graphical hardware configuration.
+
+  function showHardwareEditor() {
+    if (
+            busy ||
+            !activeProject ||
+            !sourceDocument ||
+            !hardwareDocument
+    ) {
+      return;
+    }
+
+    activeKind = "hardware";
+    hardwareEditorVisible = true;
+  }
+
+  function closeHardwareEditor() {
+    hardwareEditorVisible = false;
+  }
+
+  function applyHardwareConfiguration(yaml: string) {
+    if (!hardwareDocument) return;
+
+    // Update only the document buffer.
+    // The baseline remains unchanged until Save.
+    hardwareDocument.content = yaml;
+
+    activeKind = "hardware";
+    hardwareEditorVisible = false;
+  }
+
+  // Compiler operations.
 
   async function validateSource() {
     if (
@@ -492,8 +457,6 @@
 
     validating = true;
 
-    // Validate the current editor contents, including
-    // any changes that have not been saved to disk.
     const submittedSource = sourceDocument.content;
     const submittedHardware = hardwareDocument.content;
 
@@ -518,14 +481,11 @@
     } finally {
       validatedSource = submittedSource;
       validatedHardware = submittedHardware;
-
       validating = false;
     }
   }
 
-  // --------------------------------------------------
-  // Layout operations
-  // --------------------------------------------------
+  // Layout operations.
 
   function resizeSidebar(delta: number) {
     sidebarWidth = Math.min(
@@ -558,16 +518,15 @@
   function resetLayout() {
     explorerVisible = true;
     diagnosticsVisible = true;
-
     sidebarWidth = 240;
     diagnosticsHeight = 160;
   }
 
-  // --------------------------------------------------
-  // About dialog
-  // --------------------------------------------------
+  // About dialog.
 
   function showAbout() {
+    if (busy) return;
+
     aboutVisible = true;
   }
 
@@ -575,9 +534,7 @@
     aboutVisible = false;
   }
 
-  // --------------------------------------------------
-  // Application menus
-  // --------------------------------------------------
+  // Application menus.
 
   let menus: Menu[] = $derived([
     {
@@ -629,18 +586,9 @@
     {
       label: "Edit",
       items: [
-        {
-          label: "Undo",
-          disabled: true
-        },
-        {
-          label: "Redo",
-          disabled: true
-        },
-        {
-          label: "Find...",
-          disabled: true
-        }
+        { label: "Undo", disabled: true },
+        { label: "Redo", disabled: true },
+        { label: "Find...", disabled: true }
       ]
     },
     {
@@ -664,6 +612,17 @@
           label: "Reset Layout",
           action: resetLayout,
           shortcut: "Ctrl+Shift+R"
+        }
+      ]
+    },
+    {
+      label: "Hardware",
+      items: [
+        {
+          label: "Configure Hardware...",
+          action: showHardwareEditor,
+          disabled: !activeProject || busy,
+          shortcut: "Ctrl+H"
         }
       ]
     },
@@ -695,15 +654,14 @@
       items: [
         {
           label: "About ControlForge",
-          action: showAbout
+          action: showAbout,
+          disabled: busy
         }
       ]
     }
   ]);
 
-  // --------------------------------------------------
-  // Keyboard shortcuts
-  // --------------------------------------------------
+  // Keyboard shortcuts.
 
   const shortcuts: Shortcut[] = [
     {
@@ -726,6 +684,11 @@
       mod: true,
       shift: true,
       action: saveAllDocuments
+    },
+    {
+      key: "h",
+      mod: true,
+      action: showHardwareEditor
     },
     {
       key: "F7",
@@ -755,13 +718,8 @@
   ];
 
   function handleGlobalKey(event: KeyboardEvent) {
-    // Do not execute workspace shortcuts while a
-    // modal dialog or filesystem operation is active.
     if (
-            aboutVisible ||
-            newProjectVisible ||
-            unsavedDialogVisible ||
-            projectBusy ||
+            busy ||
             document.querySelector("dialog[open]")
     ) {
       return;
@@ -826,6 +784,19 @@
                 disabled={busy}
                 onSelect={selectDocument}
         />
+
+        {#if activeKind === "hardware"}
+          <div class="document-toolbar">
+            <span>Hardware configuration</span>
+
+            <button
+                    onclick={showHardwareEditor}
+                    disabled={busy}
+            >
+              Configure Hardware...
+            </button>
+          </div>
+        {/if}
 
         {#if activeDocument}
           {#key activeDocument.kind}
@@ -916,6 +887,15 @@
             onCancel={cancelPendingAction}
     />
   {/if}
+
+  {#if hardwareEditorVisible && sourceDocument && hardwareDocument}
+    <HardwareEditor
+            source={sourceDocument.content}
+            hardware={hardwareDocument.content}
+            onApply={applyHardwareConfiguration}
+            onClose={closeHardwareEditor}
+    />
+  {/if}
 </div>
 
 <style>
@@ -961,6 +941,23 @@
 
   .project-error button {
     flex-shrink: 0;
+  }
+
+  .document-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+    gap: var(--space-md);
+    padding: var(--space-sm);
+    background: var(--bg-toolbar);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-sm);
+  }
+
+  .document-toolbar span {
+    font-size: 13px;
+    color: var(--text-secondary);
   }
 
   .welcome {

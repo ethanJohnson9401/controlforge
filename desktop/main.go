@@ -34,6 +34,7 @@ func main() {
 			application.NewService(&ProjectService{}),
 			application.NewService(dialogService),
 			application.NewService(lifecycleService),
+			application.NewService(&HardwareService{}),
 		},
 
 		Assets: application.AssetOptions{

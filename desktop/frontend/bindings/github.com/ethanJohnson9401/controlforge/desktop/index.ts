@@ -4,18 +4,26 @@
 import * as CompilerService from "./compilerservice.js";
 import * as DialogService from "./dialogservice.js";
 import * as GreetService from "./greetservice.js";
+import * as HardwareService from "./hardwareservice.js";
 import * as LifecycleService from "./lifecycleservice.js";
 import * as ProjectService from "./projectservice.js";
 export {
     CompilerService,
     DialogService,
     GreetService,
+    HardwareService,
     LifecycleService,
     ProjectService
 };
 
 export type {
+    BoardInfo,
+    HardwareConfiguration,
+    HardwareMapping,
+    HardwareVariable,
+    HardwareVariablesResult,
     ProjectDocument,
     ProjectInfo,
+    ReservedPinInfo,
     ValidationResult
 } from "./models.js";

@@ -108,3 +108,15 @@ func (c *Config) validateRequiredFields() error {
 	// Return nil if all required fields exist.
 	return nil
 }
+
+// MarshalConfig serializes a hardware configuration into YAML.
+//
+// Semantic validation is performed separately so that users can
+// edit configurations before all mappings are complete.
+func MarshalConfig(config *Config) ([]byte, error) {
+	if config == nil {
+		return nil, fmt.Errorf("hardware configuration is nil")
+	}
+
+	return yaml.Marshal(config)
+}

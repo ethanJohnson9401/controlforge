@@ -78,7 +78,8 @@ export function ReadSource(): $CancellablePromise<string> {
 }
 
 /**
- * SaveHardware writes the active project's hardware configuration.
+ * SaveHardware atomically writes the active project's
+ * hardware configuration file.
  */
 export function SaveHardware(source: string): $CancellablePromise<void> {
     return $Call.ByID(183690105, source);
@@ -92,7 +93,8 @@ export function SaveProject(): $CancellablePromise<void> {
 }
 
 /**
- * SaveSource writes the active project's Structured Text file.
+ * SaveSource atomically writes the active project's
+ * Structured Text file.
  */
 export function SaveSource(source: string): $CancellablePromise<void> {
     return $Call.ByID(463895384, source);

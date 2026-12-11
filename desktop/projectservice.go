@@ -135,7 +135,8 @@ func (s *ProjectService) ReadSource() (string, error) {
 	return string(data), nil
 }
 
-// SaveSource writes the active project's Structured Text file.
+// SaveSource atomically writes the active project's
+// Structured Text file.
 func (s *ProjectService) SaveSource(source string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -144,11 +145,7 @@ func (s *ProjectService) SaveSource(source string) error {
 		return ErrNoActiveProject
 	}
 
-	return os.WriteFile(
-		s.active.EntryPointPath(),
-		[]byte(source),
-		0644,
-	)
+	return s.active.SaveSource(source)
 }
 
 // ReadHardware reads the active project's hardware configuration.
@@ -170,7 +167,8 @@ func (s *ProjectService) ReadHardware() (string, error) {
 	return string(data), nil
 }
 
-// SaveHardware writes the active project's hardware configuration.
+// SaveHardware atomically writes the active project's
+// hardware configuration file.
 func (s *ProjectService) SaveHardware(source string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -179,9 +177,5 @@ func (s *ProjectService) SaveHardware(source string) error {
 		return ErrNoActiveProject
 	}
 
-	return os.WriteFile(
-		s.active.HardwareConfigPath(),
-		[]byte(source),
-		0644,
-	)
+	return s.active.SaveHardware(source)
 }

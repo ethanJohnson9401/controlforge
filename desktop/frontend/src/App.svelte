@@ -39,6 +39,16 @@
     Shortcut
   } from "./services/shortcuts";
 
+  import { onMount } from "svelte";
+
+  import UnsavedChangesDialog
+    from "./components/UnsavedChangesDialog.svelte";
+
+  import {
+    requestExit,
+    onExitRequested
+  } from "./services/lifecycle";
+
   const MIN_SIDEBAR_WIDTH = 160;
   const MAX_SIDEBAR_WIDTH = 480;
   const MIN_DIAGNOSTICS_HEIGHT = 100;
@@ -95,17 +105,61 @@
   let diagnosticsVisible = $state(true);
   let aboutVisible = $state(false);
 
+  let unsavedDialogVisible = $state(false);
+
+  let pendingAction:
+          (() => void | Promise<void>) | null = null;
+
   let busy = $derived(
           projectBusy ||
           validating ||
-          newProjectVisible
+          newProjectVisible ||
+          unsavedDialogVisible
   );
 
   // Project lifecycle.
 
-  function canReplaceDocument(): boolean {
-    return !isModified ||
-            window.confirm("Discard unsaved changes?");
+  function withUnsavedProtection(
+          action: () => void | Promise<void>
+  ) {
+    if (busy) return;
+
+    if (!isModified) {
+      void action();
+      return;
+    }
+
+    pendingAction = action;
+    unsavedDialogVisible = true;
+  }
+
+  function cancelPendingAction() {
+    pendingAction = null;
+    unsavedDialogVisible = false;
+  }
+
+  async function continuePendingAction() {
+    const action = pendingAction;
+
+    pendingAction = null;
+    unsavedDialogVisible = false;
+
+    if (action) {
+      await action();
+    }
+  }
+
+  async function saveAndContinue() {
+    unsavedDialogVisible = false;
+
+    const saved = await saveCurrentDocument();
+
+    if (!saved) {
+      pendingAction = null;
+      return;
+    }
+
+    await continuePendingAction();
   }
 
   function resetValidation() {
@@ -133,10 +187,9 @@
   }
 
   function showNewProject() {
-    if (busy) return;
-    if (!canReplaceDocument()) return;
-
-    newProjectVisible = true;
+    withUnsavedProtection(() => {
+      newProjectVisible = true;
+    });
   }
 
   async function createNewProject(name: string) {
@@ -167,9 +220,12 @@
     }
   }
 
-  async function openExistingProject() {
+  function openExistingProject() {
+    withUnsavedProtection(openProjectInternal);
+  }
+
+  async function openProjectInternal() {
     if (busy) return;
-    if (!canReplaceDocument()) return;
 
     projectBusy = true;
     projectError = "";
@@ -192,9 +248,9 @@
     }
   }
 
-  async function saveCurrentDocument() {
-    if (!activeProject || busy) return;
-    if (!isModified) return;
+  async function saveCurrentDocument(): Promise<boolean> {
+    if (!activeProject || busy) return false;
+    if (!isModified) return true;
 
     projectBusy = true;
     projectError = "";
@@ -205,16 +261,25 @@
       await saveSource(submittedSource);
 
       documentBaseline = submittedSource;
+
+      return true;
     } catch (error) {
       reportProjectError(error);
+
+      return false;
     } finally {
       projectBusy = false;
     }
   }
 
-  async function closeCurrentProject() {
+  function closeCurrentProject() {
+    if (!activeProject) return;
+
+    withUnsavedProtection(closeProjectInternal);
+  }
+
+  async function closeProjectInternal() {
     if (!activeProject || busy) return;
-    if (!canReplaceDocument()) return;
 
     projectBusy = true;
     projectError = "";
@@ -233,6 +298,36 @@
       projectBusy = false;
     }
   }
+
+  function exitApplication() {
+    withUnsavedProtection(exitApplicationInternal);
+  }
+
+  async function exitApplicationInternal() {
+    if (busy) return;
+
+    projectBusy = true;
+    projectError = "";
+
+    try {
+      await requestExit();
+    } catch (error) {
+      reportProjectError(error);
+      projectBusy = false;
+    }
+  }
+
+  onMount(() => {
+    const unsubscribe = onExitRequested(() => {
+      if (aboutVisible) {
+        aboutVisible = false;
+      }
+
+      exitApplication();
+    });
+
+    return unsubscribe;
+  });
 
   // Compiler operations.
 
@@ -344,6 +439,12 @@
           label: "Close Project",
           action: closeCurrentProject,
           disabled: !activeProject || busy
+        },
+        {
+          label: "Exit",
+          action: exitApplication,
+          disabled: busy,
+          shortcut: "Ctrl+Q"
         }
       ]
     },
@@ -450,13 +551,19 @@
       mod: true,
       shift: true,
       action: resetLayout
-    }
+    },
+    {
+      key: "q",
+      mod: true,
+      action: exitApplication
+    },
   ];
 
   function handleGlobalKey(event: KeyboardEvent) {
     if (
             aboutVisible ||
             newProjectVisible ||
+            unsavedDialogVisible ||
             projectBusy ||
             document.querySelector("dialog[open]")
     ) {
@@ -588,6 +695,15 @@
     <NewProjectDialog
             onCreate={createNewProject}
             onClose={() => newProjectVisible = false}
+    />
+  {/if}
+
+  {#if unsavedDialogVisible}
+    <UnsavedChangesDialog
+            filename={editorFilename}
+            onSave={saveAndContinue}
+            onDiscard={continuePendingAction}
+            onCancel={cancelPendingAction}
     />
   {/if}
 </div>

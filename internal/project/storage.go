@@ -120,3 +120,28 @@ func atomicWriteFile(
 
 	return nil
 }
+
+// SaveSource atomically replaces a project's Structured Text
+// source file.
+//
+// Source validation is intentionally not performed here because
+// users must be able to save incomplete programs.
+func (p Project) SaveSource(source string) error {
+	return atomicWriteFile(
+		p.EntryPointPath(),
+		[]byte(source),
+		0644,
+	)
+}
+
+// SaveHardware atomically replaces a project's hardware
+// configuration file.
+//
+// Hardware validation is performed separately from saving.
+func (p Project) SaveHardware(source string) error {
+	return atomicWriteFile(
+		p.HardwareConfigPath(),
+		[]byte(source),
+		0644,
+	)
+}

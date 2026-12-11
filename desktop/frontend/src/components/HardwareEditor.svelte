@@ -1,5 +1,6 @@
 
 <script lang="ts">
+    import ComponentEditor from "./ComponentEditor.svelte";
     import BoardInspector from "./BoardInspector.svelte";
     import { onMount } from "svelte";
 
@@ -269,6 +270,25 @@
         });
 
         selectedVariable = "";
+        changed = true;
+        error = "";
+    }
+
+    function changeComponent(
+        mapping: HardwareMapping,
+        component: HardwareMapping["component"]
+    ) {
+        if (applying) return;
+
+        mapping.component = component
+            ? {
+                type: component.type,
+                parameters: {
+                    ...component.parameters
+                }
+            }
+            : undefined;
+
         changed = true;
         error = "";
     }
@@ -593,6 +613,44 @@
                 </section>
             {/each}
 
+            <section class="component-section">
+                <h3>Connected components</h3>
+
+                <p>
+                    Specify the electronic components
+                    connected to each hardware variable.
+                    Component metadata is optional for
+                    firmware compilation.
+                </p>
+
+                {#if configuration.mappings.length === 0}
+                    <p>
+                        Add a hardware mapping before
+                        assigning components.
+                    </p>
+                {:else}
+                    {#each configuration.mappings as mapping}
+                        <ComponentEditor
+                            boardId={configuration.board}
+                            {mapping}
+                            disabled={applying}
+                            onChange={(component) =>
+                                changeComponent(
+                                    mapping,
+                                    component
+                                )
+                            }
+                        />
+                    {/each}
+                {/if}
+
+                <p class="notice">
+                    Compatibility checks are preliminary.
+                    Complete electrical validation is
+                    required before wiring components.
+                </p>
+            </section>
+
             <section class="add-section">
                 <h3>Add mapping</h3>
 
@@ -865,4 +923,13 @@
         margin-bottom: var(--space-md);
     }
 
+    .component-section {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-md);
+
+        padding-bottom: var(--space-lg);
+
+        border-bottom: 1px solid var(--border-color);
+    }
 </style>

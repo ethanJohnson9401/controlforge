@@ -12,7 +12,7 @@ import * as $models from "./models.js";
 /**
  * GenerateProject compiles Structured Text and hardware
  * configuration into Arduino source.
- * 
+ *
  * This operation does not modify files on disk.
  */
 export function GenerateProject(source: string, hardwareSource: string): $CancellablePromise<$models.CompilationResult> {

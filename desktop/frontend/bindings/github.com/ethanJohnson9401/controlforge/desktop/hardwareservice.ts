@@ -13,7 +13,33 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as components$0 from "../internal/components/models.js";
+
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as $models from "./models.js";
+
+/**
+ * CheckComponentAssignment validates one editable
+ * hardware mapping against the selected board.
+ *
+ * Compatibility errors are returned as structured
+ * diagnostics rather than transport errors.
+ */
+export function CheckComponentAssignment(boardID: string, mapping: $models.HardwareMapping): $CancellablePromise<components$0.AssignmentResult> {
+    return $Call.ByID(1806169011, boardID, mapping);
+}
+
+/**
+ * CheckComponentConfiguration validates component
+ * metadata in an editable hardware configuration.
+ *
+ * It does not replace compiler validation or
+ * certify complete electrical circuit safety.
+ */
+export function CheckComponentConfiguration(configuration: $models.HardwareConfiguration): $CancellablePromise<components$0.ConfigurationResult> {
+    return $Call.ByID(3997254188, configuration);
+}
 
 /**
  * DiscoverVariables extracts physical input and output
@@ -39,10 +65,29 @@ export function GetBoardDetails(id: string): $CancellablePromise<$models.BoardDe
 }
 
 /**
+ * GetComponent retrieves a single component
+ * definition from the catalog.
+ */
+export function GetComponent(id: string): $CancellablePromise<components$0.Definition> {
+    return $Call.ByID(3255085462, id);
+}
+
+/**
  * ListBoards returns the currently supported target boards.
  */
 export function ListBoards(): $CancellablePromise<$models.BoardInfo[] | null> {
     return $Call.ByID(3689161288);
+}
+
+/**
+ * ListComponents returns supported electronic
+ * component definitions.
+ *
+ * An empty direction returns the entire catalog.
+ * Otherwise, results are filtered by mapping direction.
+ */
+export function ListComponents(direction: string): $CancellablePromise<components$0.Definition[] | null> {
+    return $Call.ByID(4134172969, direction);
 }
 
 /**

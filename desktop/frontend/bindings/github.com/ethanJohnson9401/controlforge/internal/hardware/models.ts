@@ -4,7 +4,7 @@
 /**
  * BoardFeature describes a visible board
  * component or landmark.
- * 
+ *
  * Positions and dimensions are illustrative
  * normalized drawing coordinates.
  */
@@ -20,7 +20,7 @@ export interface BoardFeature {
 /**
  * BoardGeometry describes the board's top-view
  * physical representation.
- * 
+ *
  * It is intended for assembly illustrations,
  * not PCB manufacturing or mechanical CAD.
  */
@@ -48,7 +48,7 @@ export interface BoardPeripheral {
 /**
  * ComponentConfig describes the electronic component
  * associated with a hardware mapping.
- * 
+ *
  * Component-specific validation is performed separately
  * by the components package to avoid circular dependencies.
  */
@@ -80,12 +80,12 @@ export interface Header {
 /**
  * PhysicalTerminal describes one physical
  * connector position.
- * 
+ *
  * ElectricalID refers to a PinProfile or PowerRail.
- * 
+ *
  * Multiple terminals may reference the same
  * ElectricalID, for example duplicate GND pins.
- * 
+ *
  * System and unused terminals are currently
  * display-only and cannot be wired automatically.
  */
@@ -127,10 +127,10 @@ export enum PinCapability {
 
 /**
  * PinProfile describes an individual signal pin.
- * 
+ *
  * ID is the stable identifier used by the circuit
  * generator and future physical board renderer.
- * 
+ *
  * Number corresponds to the Arduino pin number.
  */
 export interface PinProfile {
@@ -146,10 +146,10 @@ export interface PinProfile {
 
 /**
  * Point describes a normalized drawing position.
- * 
+ *
  * Coordinates range from 0 to 1000, independently
  * along each axis.
- * 
+ *
  * The origin is the upper-left corner of the board
  * when viewed from above.
  */
@@ -160,10 +160,10 @@ export interface Point {
 
 /**
  * PowerRail describes a board power connection.
- * 
+ *
  * VoltageMV is nominal. It does not guarantee the
  * actual voltage under all supply conditions.
- * 
+ *
  * A nil CurrentLimitMA indicates that a reliable
  * current budget has not yet been established.
  */

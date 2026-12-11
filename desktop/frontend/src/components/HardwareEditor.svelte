@@ -1,5 +1,6 @@
 
 <script lang="ts">
+    import BoardInspector from "./BoardInspector.svelte";
     import { onMount } from "svelte";
 
     import {
@@ -405,6 +406,24 @@
                     </div>
                 {/if}
             </div>
+
+
+            {#if board}
+                <details class="board-inspection">
+                    <summary>
+                        Board Inspector
+                    </summary>
+
+                    <BoardInspector
+                        boardId={board.id}
+                        highlightedPins={
+                            configuration.mappings.map(
+                                mapping => `D${mapping.pin}`
+                            )
+                        }
+                    />
+                </details>
+            {/if}
 
             {#if sourceErrors.length > 0}
                 <div class="warning" role="status">
@@ -812,4 +831,22 @@
     button:disabled {
         opacity: 0.5;
     }
+
+    .board-inspection {
+        min-width: 0;
+        padding-bottom: var(--space-lg);
+        border-bottom: 1px solid var(--border-color);
+    }
+
+    .board-inspection summary {
+        padding: var(--space-sm);
+        cursor: pointer;
+        font-size: 13px;
+        font-weight: 500;
+    }
+
+    .board-inspection[open] summary {
+        margin-bottom: var(--space-md);
+    }
+
 </style>

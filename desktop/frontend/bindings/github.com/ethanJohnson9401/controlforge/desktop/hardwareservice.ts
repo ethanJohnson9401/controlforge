@@ -31,6 +31,14 @@ export function GetBoard(id: string): $CancellablePromise<$models.BoardInfo> {
 }
 
 /**
+ * GetBoardDetails returns the complete board profile
+ * used by the hardware inspector and circuit renderer.
+ */
+export function GetBoardDetails(id: string): $CancellablePromise<$models.BoardDetails> {
+    return $Call.ByID(3303260969, id);
+}
+
+/**
  * ListBoards returns the currently supported target boards.
  */
 export function ListBoards(): $CancellablePromise<$models.BoardInfo[] | null> {

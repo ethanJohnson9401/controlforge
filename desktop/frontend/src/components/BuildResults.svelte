@@ -14,7 +14,7 @@
     let { result, onClose }: Props = $props();
 
     let dialog: HTMLDialogElement;
-    let outputArea: HTMLTextAreaElement;
+    let outputArea = $state<HTMLTextAreaElement>();
 
     let activeTab = $state<"code" | "pinout">("code");
     let copyStatus = $state("");

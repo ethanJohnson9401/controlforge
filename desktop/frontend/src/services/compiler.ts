@@ -38,7 +38,14 @@ async function execute<T>(
 export function validate(
     source: string
 ): Promise<ValidationResult> {
-    return execute(() => Validate(source));
+    return execute(async () => {
+            const result = await Validate(source);
+
+            return {
+                ...result,
+                errors: result.errors ?? []
+            };
+        });
 }
 
 export function validateProject(
@@ -46,7 +53,17 @@ export function validateProject(
     hardware: string
 ): Promise<ValidationResult> {
     return execute(
-        () => ValidateProject(source, hardware)
+        async () => {
+            const result = await ValidateProject(
+                source,
+                hardware
+            );
+
+            return {
+                ...result,
+                errors: result.errors ?? []
+            };
+        }
     );
 }
 

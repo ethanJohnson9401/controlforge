@@ -79,6 +79,7 @@
   import NewProjectDialog from "./components/NewProjectDialog.svelte";
   import UnsavedChangesDialog from "./components/UnsavedChangesDialog.svelte";
   import HardwareEditor from "./components/HardwareEditor.svelte";
+  import CircuitDesigner from "./components/CircuitDesigner.svelte";
   import BuildResults from "./components/BuildResults.svelte";
   import FirmwareResults from "./components/FirmwareResults.svelte";
   import UploadDialog from "./components/UploadDialog.svelte";
@@ -289,6 +290,7 @@
   let newProjectVisible = $state(false);
   let unsavedDialogVisible = $state(false);
   let hardwareEditorVisible = $state(false);
+  let circuitDesignerVisible = $state(false);
   let buildResultsVisible = $state(false);
   let firmwareResultsVisible = $state(false);
   let uploadDialogVisible = $state(false);
@@ -308,6 +310,7 @@
           newProjectVisible ||
           unsavedDialogVisible ||
           hardwareEditorVisible ||
+          circuitDesignerVisible ||
           buildResultsVisible ||
           firmwareResultsVisible ||
           uploadDialogVisible ||
@@ -323,7 +326,8 @@
           generating ||
           building ||
           uploading ||
-          uploadDialogVisible
+          uploadDialogVisible ||
+          circuitDesignerVisible
   );
 
   // Document selection.
@@ -702,6 +706,10 @@
                 return;
               }
 
+              if (circuitDesignerVisible) {
+                closeCircuitDesigner();
+              }
+
               if (aboutVisible) {
                 aboutVisible = false;
               }
@@ -762,6 +770,25 @@
 
     activeKind = "hardware";
     hardwareEditorVisible = false;
+  }
+
+  // Circuit visualization.
+
+  function showCircuitDesigner() {
+    if (
+            busy ||
+            !activeProject ||
+            !sourceDocument ||
+            !hardwareDocument
+    ) {
+      return;
+    }
+
+    circuitDesignerVisible = true;
+  }
+
+  function closeCircuitDesigner() {
+    circuitDesignerVisible = false;
   }
 
   // Compiler helpers.
@@ -1317,6 +1344,13 @@
           action: showHardwareEditor,
           disabled: !activeProject || busy,
           shortcut: "Ctrl+H"
+        },
+
+        {
+          label: "Circuit Designer...",
+          action: showCircuitDesigner,
+          disabled: !activeProject || busy,
+          shortcut: "F11"
         }
       ]
     },
@@ -1423,6 +1457,11 @@
     {
       key: "F10",
       action: showUploadDialog
+    },
+
+    {
+      key: "F11",
+      action: showCircuitDesigner
     },
 
     {
@@ -1591,6 +1630,14 @@
                 Configure Hardware...
               </button>
             {/if}
+
+            <button
+                    onclick={showCircuitDesigner}
+                    disabled={busy}
+                    title="Circuit Designer (F11)"
+            >
+              Circuit Designer
+            </button>
 
             <button
                     onclick={generateArduinoCode}
@@ -1801,6 +1848,15 @@
             hardware={hardwareDocument.content}
             onApply={applyHardwareConfiguration}
             onClose={closeHardwareEditor}
+    />
+  {/if}
+
+  {#if circuitDesignerVisible && activeProject && sourceDocument && hardwareDocument}
+    <CircuitDesigner
+            projectName={activeProject.name}
+            source={sourceDocument.content}
+            hardware={hardwareDocument.content}
+            onClose={closeCircuitDesigner}
     />
   {/if}
 

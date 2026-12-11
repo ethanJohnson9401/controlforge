@@ -1,7 +1,14 @@
 import {
     Validate,
-    ValidateProject
+    ValidateProject,
+    GenerateProject
 } from "../../bindings/github.com/ethanJohnson9401/controlforge/desktop/compilerservice";
+
+import type {
+    CompilationResult
+} from "../../bindings/github.com/ethanJohnson9401/controlforge/desktop";
+
+export type { CompilationResult };
 
 export interface ValidationResult {
     success: boolean;
@@ -15,16 +22,11 @@ export class CompilerServiceError extends Error {
     }
 }
 
-async function execute(
-    operation: () => Promise<ValidationResult>
-): Promise<ValidationResult> {
+async function execute<T>(
+    operation: () => Promise<T>
+): Promise<T> {
     try {
-        const result = await operation();
-
-        return {
-            success: result.success,
-            errors: result.errors ?? []
-        };
+        return await operation();
     } catch (error) {
         throw new CompilerServiceError(
             "Unable to communicate with the compiler.",
@@ -45,5 +47,14 @@ export function validateProject(
 ): Promise<ValidationResult> {
     return execute(
         () => ValidateProject(source, hardware)
+    );
+}
+
+export function generateProject(
+    source: string,
+    hardware: string
+): Promise<CompilationResult> {
+    return execute(
+        () => GenerateProject(source, hardware)
     );
 }

@@ -14,6 +14,20 @@ export interface BoardInfo {
 }
 
 /**
+ * CompilationResult contains the generated Arduino source,
+ * hardware pinout report, and compiler diagnostics.
+ */
+export interface CompilationResult {
+    "success": boolean;
+    "output": string;
+    "pinout": string;
+    "boardId": string;
+    "boardName": string;
+    "fqbn": string;
+    "errors": string[] | null;
+}
+
+/**
  * HardwareConfiguration is the editable frontend model.
  */
 export interface HardwareConfiguration {

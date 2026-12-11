@@ -4,7 +4,12 @@
 
   import {
     validateProject,
+    generateProject,
     CompilerServiceError
+  } from "./services/compiler";
+
+  import type {
+    CompilationResult
   } from "./services/compiler";
 
   import {
@@ -51,6 +56,7 @@
   import NewProjectDialog from "./components/NewProjectDialog.svelte";
   import UnsavedChangesDialog from "./components/UnsavedChangesDialog.svelte";
   import HardwareEditor from "./components/HardwareEditor.svelte";
+  import BuildResults from "./components/BuildResults.svelte";
 
   const MIN_SIDEBAR_WIDTH = 160;
   const MAX_SIDEBAR_WIDTH = 480;
@@ -102,6 +108,7 @@
   let errors = $state<string[]>([]);
   let success = $state(false);
   let validating = $state(false);
+  let generating = $state(false);
 
   let validatedSource = $state<string | null>(null);
   let validatedHardware = $state<string | null>(null);
@@ -121,6 +128,9 @@
           hasValidated && !isValidationCurrent
   );
 
+  let compilationResult =
+          $state<CompilationResult | null>(null);
+
   // Layout state.
 
   let diagnosticsHeight = $state(160);
@@ -135,6 +145,7 @@
   let newProjectVisible = $state(false);
   let unsavedDialogVisible = $state(false);
   let hardwareEditorVisible = $state(false);
+  let buildResultsVisible = $state(false);
 
   let pendingAction:
           (() => void | Promise<void>) | null = null;
@@ -142,9 +153,11 @@
   let busy = $derived(
           projectBusy ||
           validating ||
+          generating ||
           newProjectVisible ||
           unsavedDialogVisible ||
           hardwareEditorVisible ||
+          buildResultsVisible ||
           aboutVisible
   );
 
@@ -210,6 +223,8 @@
     success = false;
     validatedSource = null;
     validatedHardware = null;
+    compilationResult = null;
+    buildResultsVisible = false;
   }
 
   function applyProject(
@@ -270,7 +285,9 @@
   }
 
   async function createNewProject(name: string) {
-    if (projectBusy || validating) return;
+    if (projectBusy || validating || generating) {
+      return;
+    }
 
     newProjectVisible = false;
 
@@ -406,6 +423,10 @@
         aboutVisible = false;
       }
 
+      if (buildResultsVisible) {
+        closeBuildResults();
+      }
+
       exitApplication();
     });
 
@@ -435,15 +456,39 @@
   function applyHardwareConfiguration(yaml: string) {
     if (!hardwareDocument) return;
 
-    // Update only the document buffer.
-    // The baseline remains unchanged until Save.
     hardwareDocument.content = yaml;
 
     activeKind = "hardware";
     hardwareEditorVisible = false;
   }
 
-  // Compiler operations.
+  // Compiler helpers.
+
+  function reportCompilerError(error: unknown) {
+    success = false;
+
+    errors = [
+      error instanceof CompilerServiceError
+              ? error.message
+              : "An unexpected application error occurred."
+    ];
+
+    console.error(error);
+  }
+
+  function recordValidation(
+          source: string,
+          hardware: string,
+          valid: boolean,
+          diagnostics: string[]
+  ) {
+    validatedSource = source;
+    validatedHardware = hardware;
+    success = valid;
+    errors = diagnostics;
+  }
+
+  // Project validation.
 
   async function validateSource() {
     if (
@@ -466,23 +511,77 @@
               submittedHardware
       );
 
-      success = result.success;
-      errors = result.errors;
+      recordValidation(
+              submittedSource,
+              submittedHardware,
+              result.success,
+              result.errors ?? []
+      );
     } catch (error) {
-      success = false;
+      reportCompilerError(error);
 
-      errors = [
-        error instanceof CompilerServiceError
-                ? error.message
-                : "An unexpected application error occurred."
-      ];
-
-      console.error(error);
-    } finally {
       validatedSource = submittedSource;
       validatedHardware = submittedHardware;
+    } finally {
       validating = false;
     }
+  }
+
+  // Arduino code generation.
+
+  async function generateArduinoCode() {
+    if (
+            !activeProject ||
+            !sourceDocument ||
+            !hardwareDocument ||
+            busy
+    ) {
+      return;
+    }
+
+    generating = true;
+    projectError = "";
+    compilationResult = null;
+
+    // Compile the current editor buffers rather than
+    // requiring the documents to be saved first.
+    const submittedSource = sourceDocument.content;
+    const submittedHardware = hardwareDocument.content;
+
+    try {
+      const result = await generateProject(
+              submittedSource,
+              submittedHardware
+      );
+
+      recordValidation(
+              submittedSource,
+              submittedHardware,
+              result.success,
+              result.errors ?? []
+      );
+
+      compilationResult = result;
+
+      if (result.success) {
+        buildResultsVisible = true;
+      } else {
+        diagnosticsVisible = true;
+      }
+    } catch (error) {
+      reportCompilerError(error);
+
+      validatedSource = submittedSource;
+      validatedHardware = submittedHardware;
+      diagnosticsVisible = true;
+    } finally {
+      generating = false;
+    }
+  }
+
+  function closeBuildResults() {
+    buildResultsVisible = false;
+    compilationResult = null;
   }
 
   // Layout operations.
@@ -637,7 +736,9 @@
         },
         {
           label: "Generate Arduino Code",
-          disabled: true
+          action: generateArduinoCode,
+          disabled: !activeProject || busy,
+          shortcut: "F8"
         },
         {
           label: "Build Firmware",
@@ -693,6 +794,10 @@
     {
       key: "F7",
       action: validateSource
+    },
+    {
+      key: "F8",
+      action: generateArduinoCode
     },
     {
       key: "b",
@@ -755,6 +860,12 @@
     </div>
   {/if}
 
+  {#if generating}
+    <div class="generation-status" role="status">
+      Generating Arduino code and pinout report...
+    </div>
+  {/if}
+
   <div class="workspace">
     {#if explorerVisible}
       <Sidebar
@@ -785,18 +896,34 @@
                 onSelect={selectDocument}
         />
 
-        {#if activeKind === "hardware"}
-          <div class="document-toolbar">
-            <span>Hardware configuration</span>
+        <div class="document-toolbar">
+                    <span>
+                        {activeKind === "hardware"
+                                ? "Hardware configuration"
+                                : "Structured Text program"}
+                    </span>
+
+          <div class="document-actions">
+            {#if activeKind === "hardware"}
+              <button
+                      onclick={showHardwareEditor}
+                      disabled={busy}
+              >
+                Configure Hardware...
+              </button>
+            {/if}
 
             <button
-                    onclick={showHardwareEditor}
+                    onclick={generateArduinoCode}
                     disabled={busy}
+                    title="Generate Arduino code (F8)"
             >
-              Configure Hardware...
+              {generating
+                      ? "Generating..."
+                      : "Generate Arduino Code"}
             </button>
           </div>
-        {/if}
+        </div>
 
         {#if activeDocument}
           {#key activeDocument.kind}
@@ -805,7 +932,7 @@
                     language={documentLanguage(
                                 activeDocument.kind
                             )}
-                    readonly={projectBusy}
+                    readonly={projectBusy || generating}
             />
           {/key}
         {/if}
@@ -848,7 +975,7 @@
         <Diagnostics
                 errors={isValidationCurrent ? errors : []}
                 success={isValidationCurrent && success}
-                validating={validating}
+                validating={validating || generating}
                 hasValidated={isValidationCurrent}
                 height={diagnosticsHeight}
         />
@@ -857,7 +984,7 @@
   </div>
 
   <StatusBar
-          validating={validating}
+          validating={validating || generating}
           hasValidated={isValidationCurrent}
           success={isValidationCurrent && success}
           errorCount={
@@ -894,6 +1021,13 @@
             hardware={hardwareDocument.content}
             onApply={applyHardwareConfiguration}
             onClose={closeHardwareEditor}
+    />
+  {/if}
+
+  {#if buildResultsVisible && compilationResult}
+    <BuildResults
+            result={compilationResult}
+            onClose={closeBuildResults}
     />
   {/if}
 </div>
@@ -943,11 +1077,20 @@
     flex-shrink: 0;
   }
 
+  .generation-status {
+    padding: var(--space-md);
+    background: var(--bg-toolbar);
+    border-bottom: 1px solid var(--border-color);
+    color: var(--text-secondary);
+    font-size: 13px;
+  }
+
   .document-toolbar {
     display: flex;
     align-items: center;
     justify-content: space-between;
     flex-shrink: 0;
+    flex-wrap: wrap;
     gap: var(--space-md);
     padding: var(--space-sm);
     background: var(--bg-toolbar);
@@ -958,6 +1101,12 @@
   .document-toolbar span {
     font-size: 13px;
     color: var(--text-secondary);
+  }
+
+  .document-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-sm);
   }
 
   .welcome {

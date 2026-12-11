@@ -10,6 +10,7 @@ import (
 
 	"github.com/ethanJohnson9401/controlforge/internal/ast"
 	"github.com/ethanJohnson9401/controlforge/internal/hardware"
+	"github.com/ethanJohnson9401/controlforge/internal/typesystem"
 )
 
 type Generator struct {
@@ -44,28 +45,20 @@ func (g *Generator) String() string {
 }
 
 func (g *Generator) translateDataType(dataType string) string {
-	switch dataType := strings.ToUpper(dataType); dataType {
-	case "BOOL":
-		return "bool"
+	definition, exists := typesystem.Lookup(dataType)
 
-	case "INT":
-		return "int16_t"
+	if !exists {
+		msg := fmt.Sprintf(
+			"unsupported data type %q",
+			typesystem.Normalize(dataType),
+		)
 
-	case "DINT":
-		return "int32_t"
-
-	case "REAL":
-		return "float"
-
-	case "LREAL":
-		return "double"
-
-	default:
-		msg := fmt.Sprintf("unsupported data type %q", dataType)
 		g.errors = append(g.errors, msg)
-		return ""
 
+		return ""
 	}
+
+	return definition.CPPType
 }
 
 // normalizeIdentifier converts a Structured Text identifier
@@ -79,22 +72,32 @@ func (g *Generator) normalizeIdentifier(name string) string {
 }
 
 func (g *Generator) generateDeclaration(decl *ast.VariableDeclaration) {
-	// Translate the declaration's data type.
+	if decl == nil || decl.Name == nil {
+		g.errors = append(
+			g.errors,
+			"invalid variable declaration",
+		)
+
+		return
+	}
+
 	dataType := g.translateDataType(decl.DataType)
-	// Return if the data type is unsupported.
+
 	if dataType == "" {
 		return
 	}
-	// Normalize the variable name.
-	varName := g.normalizeIdentifier(decl.Name.Value)
-	// Construct the C++ declaration.
-	defaultValue := "0"
 
-	if dataType == "bool" {
-		defaultValue = "false"
-	}
-	cDecl := fmt.Sprintf("%s %s = %s;", dataType, varName, defaultValue)
-	// Write the declaration to the output buffer.
+	definition, _ := typesystem.Lookup(decl.DataType)
+
+	varName := g.normalizeIdentifier(decl.Name.Value)
+
+	cDecl := fmt.Sprintf(
+		"%s %s = %s;",
+		dataType,
+		varName,
+		definition.DefaultValue,
+	)
+
 	g.writeLine(cDecl)
 }
 

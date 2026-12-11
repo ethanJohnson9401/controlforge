@@ -53,3 +53,25 @@ END_PROGRAM
 		t.Error("symbol type was not normalized")
 	}
 }
+
+func TestPrimitiveMissingDeclarationName(t *testing.T) {
+	program := parseTestProgram(t, `
+PROGRAM TypeTest
+VAR
+    Value : INT;
+END_VAR
+END_PROGRAM
+`)
+
+	program.Declarations[0].Name = nil
+
+	analyzer := New()
+
+	if analyzer.Analyze(program) {
+		t.Fatal("declaration without a name accepted")
+	}
+
+	if len(analyzer.Errors()) != 1 {
+		t.Fatal(analyzer.Errors())
+	}
+}

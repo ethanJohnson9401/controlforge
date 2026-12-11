@@ -41,9 +41,13 @@ func (a *Analyzer) registerDeclaration(
 	}
 
 	if decl.Name == nil {
-		a.addError(
-			decl,
-			"invalid declaration without a name",
+		a.errors = append(
+			a.errors,
+			fmt.Sprintf(
+				"%d:%d: invalid declaration without a name",
+				decl.Token.Line,
+				decl.Token.Column,
+			),
 		)
 
 		return

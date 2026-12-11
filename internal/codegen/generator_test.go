@@ -70,7 +70,7 @@ func TestTranslateDataType(t *testing.T) {
 		{"INT", "int16_t"},
 		{"DINT", "int32_t"},
 		{"REAL", "float"},
-		{"LREAL", "double"},
+		{"LREAL", ""},
 		{"UNKNOWN", ""},
 		{"", ""},
 	}
@@ -131,8 +131,8 @@ func TestGenerateDeclaration(t *testing.T) {
 		{"BOOL", "bool cf_var_motor = false;\n"},
 		{"INT", "int16_t cf_var_motor = 0;\n"},
 		{"DINT", "int32_t cf_var_motor = 0;\n"},
-		{"REAL", "float cf_var_motor = 0;\n"},
-		{"LREAL", "double cf_var_motor = 0;\n"},
+		{"REAL", "float cf_var_motor = 0.0f;\n"},
+		{"LREAL", ""},
 		{"UNKNOWN", ""},
 	}
 

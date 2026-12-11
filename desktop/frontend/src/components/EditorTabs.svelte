@@ -1,26 +1,56 @@
 <script lang="ts">
+    import {
+        documentIcon,
+        isDocumentModified
+    } from "../types/document";
+
+    import type {
+        DocumentKind,
+        EditorDocument
+    } from "../types/document";
+
     interface Props {
-        filename: string;
-        modified: boolean;
+        documents: EditorDocument[];
+        active: DocumentKind;
+        disabled?: boolean;
+        onSelect: (kind: DocumentKind) => void;
     }
 
-    let { filename, modified }: Props = $props();
+    let {
+        documents,
+        active,
+        disabled = false,
+        onSelect
+    }: Props = $props();
 </script>
 
 <div class="tab-bar">
-    <div class="tab active">
-        <span class="file-icon">ST</span>
+    {#each documents as document (document.kind)}
+        <button
+                class="tab"
+                class:active={active === document.kind}
+                aria-pressed={active === document.kind}
+                disabled={disabled}
+                title={document.path}
+                onclick={() => onSelect(document.kind)}
+        >
+            <span class="file-icon">
+                {documentIcon(document.kind)}
+            </span>
 
-        <span class="filename">{filename}</span>
+            <span class="filename">
+                {document.filename}
+            </span>
 
-        {#if modified}
-            <span
-                    class="modified"
-                    title="Source modified"
-                    aria-label="Source modified"
-            ></span>
-        {/if}
-    </div>
+            {#if isDocumentModified(document)}
+                <span
+                        class="modified"
+                        title="Document modified"
+                        aria-label="Document modified"
+                ></span>
+            {/if}
+        </button>
+    {/each}
 </div>
 
 <style>
@@ -39,14 +69,22 @@
         gap: var(--space-sm);
         padding: var(--space-sm) var(--space-lg);
         min-width: 130px;
+        border: none;
         border-right: 1px solid var(--border-color);
+        border-top: 2px solid transparent;
+        border-radius: 0;
+        background: transparent;
         font-size: 13px;
         white-space: nowrap;
     }
 
+    .tab:hover:not(:disabled) {
+        background: var(--bg-hover);
+    }
+
     .active {
         background: var(--bg-workspace);
-        border-top: 2px solid var(--accent);
+        border-top-color: var(--accent);
     }
 
     .file-icon {

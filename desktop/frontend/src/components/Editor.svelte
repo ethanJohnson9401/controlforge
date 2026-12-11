@@ -1,18 +1,21 @@
-
 <script lang="ts">
     interface Props {
         source: string;
+        language?: string;
         readonly?: boolean;
     }
 
     let {
         source = $bindable(),
+        language = "Structured Text",
         readonly = false
     }: Props = $props();
 </script>
 
 <section class="editor">
-    <label for="source">Structured Text Source</label>
+    <label for="source">
+        {language} Source
+    </label>
 
     <textarea
             id="source"

@@ -1,15 +1,32 @@
-
 <script lang="ts">
     import type { ProjectInfo } from "../services/project";
 
+    import {
+        documentIcon,
+        isDocumentModified
+    } from "../types/document";
+
+    import type {
+        DocumentKind,
+        EditorDocument
+    } from "../types/document";
+
     interface Props {
         width: number;
-        project?: ProjectInfo | null;
+        project: ProjectInfo | null;
+        documents: EditorDocument[];
+        active: DocumentKind;
+        disabled?: boolean;
+        onSelect: (kind: DocumentKind) => void;
     }
 
     let {
         width,
-        project = null
+        project,
+        documents,
+        active,
+        disabled = false,
+        onSelect
     }: Props = $props();
 
     function filename(path: string): string {
@@ -26,15 +43,26 @@
             <span>{project.name}</span>
         </div>
 
-        <div class="file selected">
-            <span class="file-icon">ST</span>
-            <span>{filename(project.entryPointPath)}</span>
-        </div>
+        {#each documents as document (document.kind)}
+            <button
+                    class="file"
+                    class:selected={active === document.kind}
+                    aria-pressed={active === document.kind}
+                    disabled={disabled}
+                    title={document.path}
+                    onclick={() => onSelect(document.kind)}
+            >
+                <span class="file-icon">
+                    {documentIcon(document.kind)}
+                </span>
 
-        <div class="file inactive">
-            <span class="file-icon">YML</span>
-            <span>{filename(project.hardwareConfigPath)}</span>
-        </div>
+                <span>{document.filename}</span>
+
+                {#if isDocumentModified(document)}
+                    <span class="modified">●</span>
+                {/if}
+            </button>
+        {/each}
 
         <div class="file inactive">
             <span class="file-icon">JSON</span>
@@ -77,7 +105,16 @@
     }
 
     .file {
+        width: 100%;
         padding-left: 36px;
+        text-align: left;
+        border: none;
+        border-radius: 0;
+        background: transparent;
+    }
+
+    button.file:hover:not(:disabled) {
+        background: var(--bg-hover);
     }
 
     .selected {
@@ -96,6 +133,12 @@
         color: var(--accent);
         font-size: 11px;
         font-weight: 600;
+    }
+
+    .modified {
+        margin-left: auto;
+        color: var(--text-secondary);
+        font-size: 10px;
     }
 
     .empty {

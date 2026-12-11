@@ -1,7 +1,9 @@
 
 <script lang="ts">
+  import { onMount } from "svelte";
+
   import {
-    validate,
+    validateProject,
     CompilerServiceError
   } from "./services/compiler";
 
@@ -10,6 +12,7 @@
     openProjectDocument,
     closeProject,
     saveSource,
+    saveHardware,
     selectProjectParent,
     selectProjectDirectory
   } from "./services/project";
@@ -17,6 +20,32 @@
   import type {
     ProjectInfo
   } from "./services/project";
+
+  import {
+    requestExit,
+    onExitRequested
+  } from "./services/lifecycle";
+
+  import {
+    createDocument,
+    isDocumentModified,
+    documentLanguage
+  } from "./types/document";
+
+  import type {
+    DocumentKind,
+    EditorDocument
+  } from "./types/document";
+
+  import {
+    handleShortcut
+  } from "./services/shortcuts";
+
+  import type {
+    Shortcut
+  } from "./services/shortcuts";
+
+  import type { Menu } from "./types/menu";
 
   import Toolbar from "./components/Toolbar.svelte";
   import Editor from "./components/Editor.svelte";
@@ -28,26 +57,9 @@
   import MenuBar from "./components/MenuBar.svelte";
   import AboutDialog from "./components/AboutDialog.svelte";
   import NewProjectDialog from "./components/NewProjectDialog.svelte";
+  import UnsavedChangesDialog from "./components/UnsavedChangesDialog.svelte";
 
-  import type { Menu } from "./types/menu";
-
-  import {
-    handleShortcut
-  } from "./services/shortcuts";
-
-  import type {
-    Shortcut
-  } from "./services/shortcuts";
-
-  import { onMount } from "svelte";
-
-  import UnsavedChangesDialog
-    from "./components/UnsavedChangesDialog.svelte";
-
-  import {
-    requestExit,
-    onExitRequested
-  } from "./services/lifecycle";
+  // Layout constraints.
 
   const MIN_SIDEBAR_WIDTH = 160;
   const MAX_SIDEBAR_WIDTH = 480;
@@ -59,22 +71,45 @@
   let activeProject = $state<ProjectInfo | null>(null);
   let projectBusy = $state(false);
   let projectError = $state("");
-  let newProjectVisible = $state(false);
 
   // Document state.
 
-  let source = $state("");
-  let documentBaseline = $state("");
+  let documents = $state<EditorDocument[]>([]);
+  let activeKind = $state<DocumentKind>("source");
 
-  let isModified = $derived(
-          source !== documentBaseline
+  let activeDocument = $derived(
+          documents.find(
+                  document => document.kind === activeKind
+          )
   );
 
-  let editorFilename = $derived(
-          activeProject
-                  ? activeProject.entryPointPath
-                  .split(/[\\/]/).pop() || "main.st"
-                  : "Untitled.st"
+  let sourceDocument = $derived(
+          documents.find(
+                  document => document.kind === "source"
+          )
+  );
+
+  let hardwareDocument = $derived(
+          documents.find(
+                  document => document.kind === "hardware"
+          )
+  );
+
+  let isModified = $derived(
+          documents.some(isDocumentModified)
+  );
+
+  let activeModified = $derived(
+          activeDocument
+                  ? isDocumentModified(activeDocument)
+                  : false
+  );
+
+  let modifiedFilenames = $derived(
+          documents
+                  .filter(isDocumentModified)
+                  .map(document => document.filename)
+                  .join(", ")
   );
 
   // Compiler state.
@@ -82,14 +117,19 @@
   let errors = $state<string[]>([]);
   let success = $state(false);
   let validating = $state(false);
+
   let validatedSource = $state<string | null>(null);
+  let validatedHardware = $state<string | null>(null);
 
   let hasValidated = $derived(
-          validatedSource !== null
+          validatedSource !== null &&
+          validatedHardware !== null
   );
 
   let isValidationCurrent = $derived(
-          hasValidated && source === validatedSource
+          hasValidated &&
+          sourceDocument?.content === validatedSource &&
+          hardwareDocument?.content === validatedHardware
   );
 
   let needsValidation = $derived(
@@ -103,12 +143,17 @@
 
   let explorerVisible = $state(true);
   let diagnosticsVisible = $state(true);
-  let aboutVisible = $state(false);
 
+  // Dialog state.
+
+  let aboutVisible = $state(false);
+  let newProjectVisible = $state(false);
   let unsavedDialogVisible = $state(false);
 
   let pendingAction:
           (() => void | Promise<void>) | null = null;
+
+  // Prevent overlapping workspace operations.
 
   let busy = $derived(
           projectBusy ||
@@ -117,7 +162,25 @@
           unsavedDialogVisible
   );
 
-  // Project lifecycle.
+  // --------------------------------------------------
+  // Document selection
+  // --------------------------------------------------
+
+  function selectDocument(kind: DocumentKind) {
+    if (busy) return;
+
+    const document = documents.find(
+            item => item.kind === kind
+    );
+
+    if (!document) return;
+
+    activeKind = kind;
+  }
+
+  // --------------------------------------------------
+  // Unsaved changes protection
+  // --------------------------------------------------
 
   function withUnsavedProtection(
           action: () => void | Promise<void>
@@ -152,7 +215,9 @@
   async function saveAndContinue() {
     unsavedDialogVisible = false;
 
-    const saved = await saveCurrentDocument();
+    // Protect every modified document, not just
+    // the currently selected editor tab.
+    const saved = await saveAllDocuments();
 
     if (!saved) {
       pendingAction = null;
@@ -162,19 +227,40 @@
     await continuePendingAction();
   }
 
+  // --------------------------------------------------
+  // Workspace helpers
+  // --------------------------------------------------
+
   function resetValidation() {
     errors = [];
     success = false;
+
     validatedSource = null;
+    validatedHardware = null;
   }
 
   function applyProject(
           info: ProjectInfo,
-          content: string
+          source: string,
+          hardware: string
   ) {
     activeProject = info;
-    source = content;
-    documentBaseline = content;
+
+    documents = [
+      createDocument(
+              "source",
+              info.entryPointPath,
+              source
+      ),
+      createDocument(
+              "hardware",
+              info.hardwareConfigPath,
+              hardware
+      )
+    ];
+
+    activeKind = "source";
+
     resetValidation();
   }
 
@@ -185,6 +271,10 @@
 
     console.error(error);
   }
+
+  // --------------------------------------------------
+  // Project creation
+  // --------------------------------------------------
 
   function showNewProject() {
     withUnsavedProtection(() => {
@@ -202,6 +292,7 @@
     try {
       const parent = await selectProjectParent();
 
+      // Native directory selection was cancelled.
       if (!parent) return;
 
       const document = await createProjectDocument(
@@ -211,7 +302,8 @@
 
       applyProject(
               document.info,
-              document.source
+              document.source,
+              document.hardware
       );
     } catch (error) {
       reportProjectError(error);
@@ -219,6 +311,10 @@
       projectBusy = false;
     }
   }
+
+  // --------------------------------------------------
+  // Project opening
+  // --------------------------------------------------
 
   function openExistingProject() {
     withUnsavedProtection(openProjectInternal);
@@ -233,13 +329,15 @@
     try {
       const root = await selectProjectDirectory();
 
+      // Preserve the current workspace if cancelled.
       if (!root) return;
 
       const document = await openProjectDocument(root);
 
       applyProject(
               document.info,
-              document.source
+              document.source,
+              document.hardware
       );
     } catch (error) {
       reportProjectError(error);
@@ -248,19 +346,48 @@
     }
   }
 
-  async function saveCurrentDocument(): Promise<boolean> {
-    if (!activeProject || busy) return false;
-    if (!isModified) return true;
+  // --------------------------------------------------
+  // Document saving
+  // --------------------------------------------------
+
+  async function saveDocument(
+          document: EditorDocument
+  ): Promise<void> {
+    if (!isDocumentModified(document)) {
+      return;
+    }
+
+    // Capture the exact content being persisted.
+    const content = document.content;
+
+    switch (document.kind) {
+      case "source":
+        await saveSource(content);
+        break;
+
+      case "hardware":
+        await saveHardware(content);
+        break;
+    }
+
+    // Only update the baseline after a successful save.
+    document.baseline = content;
+  }
+
+  async function saveDocuments(
+          targets: EditorDocument[]
+  ): Promise<boolean> {
+    if (!activeProject || busy) {
+      return false;
+    }
 
     projectBusy = true;
     projectError = "";
 
-    const submittedSource = source;
-
     try {
-      await saveSource(submittedSource);
-
-      documentBaseline = submittedSource;
+      for (const document of targets) {
+        await saveDocument(document);
+      }
 
       return true;
     } catch (error) {
@@ -271,6 +398,22 @@
       projectBusy = false;
     }
   }
+
+  async function saveCurrentDocument(): Promise<boolean> {
+    if (!activeDocument) {
+      return false;
+    }
+
+    return saveDocuments([activeDocument]);
+  }
+
+  async function saveAllDocuments(): Promise<boolean> {
+    return saveDocuments(documents);
+  }
+
+  // --------------------------------------------------
+  // Project closing
+  // --------------------------------------------------
 
   function closeCurrentProject() {
     if (!activeProject) return;
@@ -288,8 +431,8 @@
       await closeProject();
 
       activeProject = null;
-      source = "";
-      documentBaseline = "";
+      documents = [];
+      activeKind = "source";
 
       resetValidation();
     } catch (error) {
@@ -298,6 +441,10 @@
       projectBusy = false;
     }
   }
+
+  // --------------------------------------------------
+  // Application lifecycle
+  // --------------------------------------------------
 
   function exitApplication() {
     withUnsavedProtection(exitApplicationInternal);
@@ -329,40 +476,56 @@
     return unsubscribe;
   });
 
-  // Compiler operations.
+  // --------------------------------------------------
+  // Compiler operations
+  // --------------------------------------------------
 
   async function validateSource() {
-    if (!activeProject || busy) return;
+    if (
+            !activeProject ||
+            !sourceDocument ||
+            !hardwareDocument ||
+            busy
+    ) {
+      return;
+    }
 
     validating = true;
 
-    const submittedSource = source;
+    // Validate the current editor contents, including
+    // any changes that have not been saved to disk.
+    const submittedSource = sourceDocument.content;
+    const submittedHardware = hardwareDocument.content;
 
     try {
-      const result = await validate(submittedSource);
+      const result = await validateProject(
+              submittedSource,
+              submittedHardware
+      );
 
       success = result.success;
       errors = result.errors;
-      validatedSource = submittedSource;
     } catch (error) {
       success = false;
 
-      if (error instanceof CompilerServiceError) {
-        errors = [error.message];
-      } else {
-        errors = [
-          "An unexpected application error occurred."
-        ];
-      }
+      errors = [
+        error instanceof CompilerServiceError
+                ? error.message
+                : "An unexpected application error occurred."
+      ];
 
       console.error(error);
-      validatedSource = submittedSource;
     } finally {
+      validatedSource = submittedSource;
+      validatedHardware = submittedHardware;
+
       validating = false;
     }
   }
 
-  // Layout operations.
+  // --------------------------------------------------
+  // Layout operations
+  // --------------------------------------------------
 
   function resizeSidebar(delta: number) {
     sidebarWidth = Math.min(
@@ -400,6 +563,10 @@
     diagnosticsHeight = 160;
   }
 
+  // --------------------------------------------------
+  // About dialog
+  // --------------------------------------------------
+
   function showAbout() {
     aboutVisible = true;
   }
@@ -408,7 +575,9 @@
     aboutVisible = false;
   }
 
-  // Application menus.
+  // --------------------------------------------------
+  // Application menus
+  // --------------------------------------------------
 
   let menus: Menu[] = $derived([
     {
@@ -431,9 +600,18 @@
           action: saveCurrentDocument,
           disabled:
                   !activeProject ||
-                  !isModified ||
+                  !activeModified ||
                   busy,
           shortcut: "Ctrl+S"
+        },
+        {
+          label: "Save All",
+          action: saveAllDocuments,
+          disabled:
+                  !activeProject ||
+                  !isModified ||
+                  busy,
+          shortcut: "Ctrl+Shift+S"
         },
         {
           label: "Close Project",
@@ -451,9 +629,18 @@
     {
       label: "Edit",
       items: [
-        { label: "Undo", disabled: true },
-        { label: "Redo", disabled: true },
-        { label: "Find...", disabled: true }
+        {
+          label: "Undo",
+          disabled: true
+        },
+        {
+          label: "Redo",
+          disabled: true
+        },
+        {
+          label: "Find...",
+          disabled: true
+        }
       ]
     },
     {
@@ -484,7 +671,7 @@
       label: "Build",
       items: [
         {
-          label: "Validate Source",
+          label: "Validate Project",
           action: validateSource,
           disabled: !activeProject || busy,
           shortcut: "F7"
@@ -514,7 +701,9 @@
     }
   ]);
 
-  // Keyboard shortcuts.
+  // --------------------------------------------------
+  // Keyboard shortcuts
+  // --------------------------------------------------
 
   const shortcuts: Shortcut[] = [
     {
@@ -531,6 +720,12 @@
       key: "s",
       mod: true,
       action: saveCurrentDocument
+    },
+    {
+      key: "s",
+      mod: true,
+      shift: true,
+      action: saveAllDocuments
     },
     {
       key: "F7",
@@ -556,10 +751,12 @@
       key: "q",
       mod: true,
       action: exitApplication
-    },
+    }
   ];
 
   function handleGlobalKey(event: KeyboardEvent) {
+    // Do not execute workspace shortcuts while a
+    // modal dialog or filesystem operation is active.
     if (
             aboutVisible ||
             newProjectVisible ||
@@ -583,7 +780,7 @@
           validating={validating}
           busy={busy}
           hasProject={activeProject !== null}
-          modified={isModified}
+          modified={activeModified}
           onNew={showNewProject}
           onOpen={openExistingProject}
           onSave={saveCurrentDocument}
@@ -605,6 +802,10 @@
       <Sidebar
               width={sidebarWidth}
               project={activeProject}
+              documents={documents}
+              active={activeKind}
+              disabled={busy}
+              onSelect={selectDocument}
       />
 
       <Splitter
@@ -620,14 +821,23 @@
     <main>
       {#if activeProject}
         <EditorTabs
-                filename={editorFilename}
-                modified={isModified}
+                documents={documents}
+                active={activeKind}
+                disabled={busy}
+                onSelect={selectDocument}
         />
 
-        <Editor
-                bind:source={source}
-                readonly={projectBusy}
-        />
+        {#if activeDocument}
+          {#key activeDocument.kind}
+            <Editor
+                    bind:source={activeDocument.content}
+                    language={documentLanguage(
+                                activeDocument.kind
+                            )}
+                    readonly={projectBusy}
+            />
+          {/key}
+        {/if}
       {:else}
         <section class="welcome">
           <h1>ControlForge</h1>
@@ -700,7 +910,7 @@
 
   {#if unsavedDialogVisible}
     <UnsavedChangesDialog
-            filename={editorFilename}
+            filename={modifiedFilenames}
             onSave={saveAndContinue}
             onDiscard={continuePendingAction}
             onCancel={cancelPendingAction}
@@ -742,6 +952,15 @@
     border-bottom: 1px solid var(--border-color);
     color: #e57373;
     font-size: 13px;
+  }
+
+  .project-error span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .project-error button {
+    flex-shrink: 0;
   }
 
   .welcome {

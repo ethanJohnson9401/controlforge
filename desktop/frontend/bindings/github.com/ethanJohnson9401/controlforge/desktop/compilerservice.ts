@@ -9,6 +9,17 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 // @ts-ignore: Unused imports
 import * as $models from "./models.js";
 
+/**
+ * Validate checks Structured Text without hardware.
+ */
 export function Validate(source: string): $CancellablePromise<$models.ValidationResult> {
     return $Call.ByID(3526627958, source);
+}
+
+/**
+ * ValidateProject checks Structured Text and its associated
+ * hardware configuration using the current editor contents.
+ */
+export function ValidateProject(source: string, hardwareSource: string): $CancellablePromise<$models.ValidationResult> {
+    return $Call.ByID(698720071, source, hardwareSource);
 }

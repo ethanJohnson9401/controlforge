@@ -1,12 +1,13 @@
-import { Validate } from "../../bindings/github.com/ethanJohnson9401/controlforge/desktop/compilerservice";
+import {
+    Validate,
+    ValidateProject
+} from "../../bindings/github.com/ethanJohnson9401/controlforge/desktop/compilerservice";
 
-// Frontend representation of a compiler validation result.
 export interface ValidationResult {
     success: boolean;
     errors: string[];
 }
 
-// Represents an unexpected compiler service failure.
 export class CompilerServiceError extends Error {
     constructor(message: string, cause?: unknown) {
         super(message, { cause });
@@ -14,12 +15,11 @@ export class CompilerServiceError extends Error {
     }
 }
 
-// Communicate with the Go compiler through Wails.
-export async function validate(
-    source: string
+async function execute(
+    operation: () => Promise<ValidationResult>
 ): Promise<ValidationResult> {
     try {
-        const result = await Validate(source);
+        const result = await operation();
 
         return {
             success: result.success,
@@ -31,4 +31,19 @@ export async function validate(
             error
         );
     }
+}
+
+export function validate(
+    source: string
+): Promise<ValidationResult> {
+    return execute(() => Validate(source));
+}
+
+export function validateProject(
+    source: string,
+    hardware: string
+): Promise<ValidationResult> {
+    return execute(
+        () => ValidateProject(source, hardware)
+    );
 }

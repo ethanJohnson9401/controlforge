@@ -39,6 +39,13 @@ export interface BoardInfo {
     "inputModes": string[] | null;
 }
 
+export interface CircuitExportResult {
+    "saved": boolean;
+    "cancelled": boolean;
+    "path": string;
+    "bytes": number;
+}
+
 /**
  * CircuitGenerationResult contains both visual
  * representations of a single electrical netlist.

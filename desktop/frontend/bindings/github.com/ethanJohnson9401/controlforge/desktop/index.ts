@@ -21,6 +21,7 @@ export {
 export type {
     BoardDetails,
     BoardInfo,
+    CircuitExportResult,
     CircuitGenerationResult,
     CompilationResult,
     DeviceDiscoveryResult,

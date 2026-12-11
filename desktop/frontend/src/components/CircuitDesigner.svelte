@@ -4,6 +4,7 @@
 
     import PhysicalWiringView from "./PhysicalWiringView.svelte";
     import SchematicView from "./SchematicView.svelte";
+    import CircuitExportPanel from "./CircuitExportPanel.svelte";
 
     import {
         generateCircuit,
@@ -45,7 +46,8 @@
         "physical" |
         "schematic" |
         "netlist" |
-        "diagnostics";
+        "diagnostics" |
+        "export";
 
     type NumericPolicyField =
         "maximumDriveVoltageMv" |
@@ -119,6 +121,7 @@
     let view = $state<View>("physical");
 
     let loading = $state(false);
+    let exporting = $state(false);
 
     let loadingBoard = $state(true);
 
@@ -176,6 +179,10 @@
         {
             id: "diagnostics",
             label: "Diagnostics"
+        },
+        {
+            id: "export",
+            label: "Export"
         }
     ];
 
@@ -254,6 +261,8 @@
     }
 
     function requestClose() {
+        if (exporting) return;
+
         // Circuit generation is read-only.
         //
         // Closing discards the pending visual result;
@@ -339,7 +348,7 @@
     }
 
     async function generate() {
-        if (loading || !policyConfirmed) {
+        if (loading || exporting || !policyConfirmed) {
             return;
         }
 
@@ -512,7 +521,7 @@
                     values required by the circuit.
                 </p>
 
-                <fieldset disabled={loading}>
+                <fieldset disabled={loading || exporting}>
                     <legend class="sr-only">
                         Electrical constraints
                     </legend>
@@ -631,8 +640,11 @@
                                 class:active={view === tab.id}
                                 aria-pressed={view === tab.id}
                                 disabled={
-                                tab.id !== "diagnostics" &&
-                                !complete
+                                exporting ||
+                                (
+                                    tab.id !== "diagnostics" &&
+                                    !complete
+                                )
                             }
                                 onclick={() => view = tab.id}
                         >
@@ -762,6 +774,15 @@
                             </div>
                         {/if}
                     </section>
+
+                {:else if view === "export" && complete && result && submittedPolicy}
+                    <CircuitExportPanel
+                        {projectName}
+                        {result}
+                        policy={submittedPolicy}
+                        disabled={policyChanged}
+                        onBusyChange={(value) => exporting = value}
+                    />
 
                 {:else if view === "diagnostics"}
                     <section class="diagnostics">

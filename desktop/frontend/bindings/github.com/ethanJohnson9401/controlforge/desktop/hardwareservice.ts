@@ -112,6 +112,14 @@ export function ParseConfiguration(source: string): $CancellablePromise<$models.
 }
 
 /**
+ * SaveCircuitExport saves a generated circuit
+ * document at a user-selected filesystem path.
+ */
+export function SaveCircuitExport(filename: string, content: string): $CancellablePromise<$models.CircuitExportResult> {
+    return $Call.ByID(3612076981, filename, content);
+}
+
+/**
  * SerializeConfiguration converts the frontend model
  * to YAML while preserving optional component metadata.
  */

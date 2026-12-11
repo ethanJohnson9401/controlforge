@@ -10,6 +10,7 @@
 # Go artifacts
 *.exe
 *.test
+*.cover
 coverage.out
 coverage.html
 

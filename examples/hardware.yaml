@@ -1,0 +1,17 @@
+board: arduino-uno
+
+inputs:
+  Button:
+    pin: 2
+    mode: INPUT_PULLUP
+    active_low: true
+
+  LimitSwitch:
+    pin: 3
+    mode: INPUT_PULLUP
+    active_low: true
+
+outputs:
+  Motor:
+    pin: 9
+    active_low: false

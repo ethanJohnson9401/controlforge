@@ -109,7 +109,7 @@ func TestNormalizeIdentifier(t *testing.T) {
 		{"loop", "cf_var_loop"},
 		{"setup", "cf_var_setup"},
 		{"digitalWrite", "cf_var_digitalwrite"},
-		{"Sensor_1", "cf_var_sensor_1"},
+		{"Sensor_1", "cf_encoded_73656e736f725f31"},
 	}
 
 	for _, tt := range tests {
@@ -481,5 +481,169 @@ func TestGeneratorReset(t *testing.T) {
 
 	if strings.Count(g.String(), "#include <Arduino.h>") != 1 {
 		t.Error("unexpected duplicate header")
+	}
+}
+
+func TestNormalizeIdentifierEncoding(t *testing.T) {
+	tests := []struct {
+		name     string
+		expected string
+	}{
+		{"Motor", "cf_var_motor"},
+		{"MOTOR", "cf_var_motor"},
+		{"motor", "cf_var_motor"},
+		{"MoToR", "cf_var_motor"},
+		{"Button1", "cf_var_button1"},
+		{"_Motor", "cf_encoded_5f6d6f746f72"},
+		{"A_B", "cf_encoded_615f62"},
+		{"a_b", "cf_encoded_615f62"},
+		{"A__B", "cf_encoded_615f5f62"},
+		{"AB", "cf_var_ab"},
+		{"_", "cf_encoded_5f"},
+		{"__", "cf_encoded_5f5f"},
+		{"A_", "cf_encoded_615f"},
+		{"_A", "cf_encoded_5f61"},
+		{"class", "cf_var_class"},
+		{"int", "cf_var_int"},
+		{"bool", "cf_var_bool"},
+		{"setup", "cf_var_setup"},
+		{"loop", "cf_var_loop"},
+		{"digitalRead", "cf_var_digitalread"},
+		{"digitalWrite", "cf_var_digitalwrite"},
+		{"pinMode", "cf_var_pinmode"},
+	}
+
+	g := New()
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			actual := g.normalizeIdentifier(tt.name)
+
+			if actual != tt.expected {
+				t.Errorf(
+					"expected %q, got %q",
+					tt.expected,
+					actual,
+				)
+			}
+		})
+	}
+}
+
+// Ensure generated identifiers avoid reserved
+// C++ underscore patterns.
+func TestNormalizeIdentifierSafety(t *testing.T) {
+	names := []string{
+		"_",
+		"__",
+		"___",
+		"_Motor",
+		"Motor_",
+		"Motor__Speed",
+		"A_B_C",
+		"__Internal__",
+		"Class",
+		"Motor123",
+	}
+
+	g := New()
+
+	for _, name := range names {
+		t.Run(name, func(t *testing.T) {
+			result := g.normalizeIdentifier(name)
+
+			if strings.Contains(result, "__") {
+				t.Errorf(
+					"reserved double underscore in %q",
+					result,
+				)
+			}
+
+			if strings.HasPrefix(result, "_") {
+				t.Errorf(
+					"unexpected leading underscore in %q",
+					result,
+				)
+			}
+
+			if !strings.HasPrefix(result, "cf_var_") &&
+				!strings.HasPrefix(result, "cf_encoded_") {
+				t.Errorf(
+					"unexpected identifier namespace: %q",
+					result,
+				)
+			}
+		})
+	}
+}
+
+// Distinct Structured Text identifiers must not
+// collide after C++ identifier generation.
+func TestNormalizeIdentifierCollisions(t *testing.T) {
+	names := []string{
+		"A",
+		"A_",
+		"_A",
+		"AB",
+		"A_B",
+		"A__B",
+		"_AB",
+		"AB_",
+		"__AB",
+		"615f62",
+		"cf_var_a",
+		"cf_encoded_615f62",
+		"Motor",
+		"Motor1",
+		"Motor_1",
+		"Motor__1",
+	}
+
+	g := New()
+	used := make(map[string]string)
+
+	for _, name := range names {
+		result := g.normalizeIdentifier(name)
+
+		if previous, exists := used[result]; exists {
+			t.Errorf(
+				"identifier collision: %q and %q generated %q",
+				previous,
+				name,
+				result,
+			)
+		}
+
+		used[result] = name
+	}
+}
+
+// Different capitalization must preserve the same
+// Structured Text variable identity.
+func TestNormalizeIdentifierCaseEquivalence(t *testing.T) {
+	groups := [][]string{
+		{"Motor", "MOTOR", "motor", "MoToR"},
+		{"A_B", "a_b", "A_b", "a_B"},
+		{"_Sensor", "_SENSOR", "_sensor"},
+		{"Limit__Switch", "LIMIT__SWITCH", "limit__switch"},
+	}
+
+	g := New()
+
+	for _, group := range groups {
+		expected := g.normalizeIdentifier(group[0])
+
+		for _, name := range group {
+			actual := g.normalizeIdentifier(name)
+
+			if actual != expected {
+				t.Errorf(
+					"case mismatch: %q generated %q, expected %q",
+					name,
+					actual,
+					expected,
+				)
+			}
+		}
 	}
 }

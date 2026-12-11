@@ -1,0 +1,6 @@
+board: arduino-uno-r4-wifi
+
+outputs:
+  LED:
+    pin: 13
+    active_low: false

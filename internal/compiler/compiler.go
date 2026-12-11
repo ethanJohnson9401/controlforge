@@ -3,6 +3,7 @@ package compiler
 import (
 	"github.com/ethanJohnson9401/controlforge/internal/ast"
 	"github.com/ethanJohnson9401/controlforge/internal/codegen"
+	"github.com/ethanJohnson9401/controlforge/internal/hardware"
 	"github.com/ethanJohnson9401/controlforge/internal/lexer"
 	"github.com/ethanJohnson9401/controlforge/internal/parser"
 	"github.com/ethanJohnson9401/controlforge/internal/semantic"
@@ -17,6 +18,8 @@ type Result struct {
 	Output string
 	// Compiler diagnostics.
 	Errors []string
+	// Pinout Report
+	Pinout *hardware.PinoutReport
 }
 
 // Success reports whether the compiler operation
@@ -71,6 +74,28 @@ func Check(source string) *Result {
 	return parseResult
 }
 
+// CheckWithHardware validates Structured Text source
+// and its associated hardware configuration.
+func CheckWithHardware(
+	source string,
+	config *hardware.Config,
+) *Result {
+	// Validate the Structured Text source using Check().
+	validProgram := Check(source)
+	// Return the result immediately if source validation fails.
+	if !validProgram.Success() {
+		return validProgram
+	}
+	// Create a new hardware validator.
+	hv := hardware.NewValidator()
+	// Validate the program against the hardware configuration.
+	hv.Validate(validProgram.Program, config)
+	// Store any hardware diagnostics in the result.
+	validProgram.Errors = hv.Errors()
+	// Return the result.
+	return validProgram
+}
+
 // Compile validates Structured Text source and translates
 // it into Arduino C++ code.
 func Compile(source string) *Result {
@@ -92,4 +117,54 @@ func Compile(source string) *Result {
 	}
 	// Return the result.
 	return checkedResult
+}
+
+// CompileWithHardware compiles Structured Text source
+// into Arduino C++ using a hardware configuration.
+func CompileWithHardware(
+	source string,
+	config *hardware.Config,
+) *Result {
+	// Validate source and hardware configuration.
+	checkedResult := CheckWithHardware(source, config)
+	// Return immediately if validation fails.
+	if !checkedResult.Success() {
+		return checkedResult
+	}
+	// Create a new code generator.
+	g := codegen.New()
+	// Generate hardware-aware Arduino C++.
+	generated := g.GenerateWithHardware(checkedResult.Program, config)
+	// Store code generation diagnostics.
+	checkedResult.Errors = g.Errors()
+	// Store generated output only if generation succeeds.
+	if generated {
+		checkedResult.Output = g.String()
+	}
+	// Return the result.
+	return checkedResult
+}
+
+// GeneratePinout validates Structured Text source
+// and generates a hardware pinout report.
+func GeneratePinout(source string, config *hardware.Config) *Result {
+	// Validate the Structured Text source using Check().
+	result := Check(source)
+	// Return immediately if source validation fails.
+	if !result.Success() {
+		return result
+	}
+	// Generate the pinout report using hardware.BuildPinoutReport().
+	pinout, err := hardware.BuildPinoutReport(result.Program, config)
+	// If report generation fails:
+	//     Append the error message to the result's Errors.
+	//     Return the result.
+	if err != nil {
+		result.Errors = append(result.Errors, err.Error())
+		return result
+	}
+	// Store the generated report in the result's Pinout field.
+	result.Pinout = pinout
+	// Return the completed result.
+	return result
 }

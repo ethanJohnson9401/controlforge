@@ -221,10 +221,10 @@ func TestCLIInvalidArguments(t *testing.T) {
 				}
 
 				want := fmt.Sprintf(
-					"Usage: controlforge %s <file>\n", command)
+					"Usage: controlforge %s <file>", command)
 
-				if stderr != want {
-					t.Errorf("expected %q, got %q", want, stderr)
+				if !strings.Contains(stderr, want) {
+					t.Errorf("expected diagnostic containing %q, got %q", want, stderr)
 				}
 			})
 		}

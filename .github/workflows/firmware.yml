@@ -1,0 +1,57 @@
+
+name: Firmware CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  firmware:
+    name: Arduino Firmware Compilation
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      # Download the ControlForge source.
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      # Use the Go version defined by the project.
+      - name: Setup Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      # Install the same Arduino CLI version used locally.
+      - name: Setup Arduino CLI
+        uses: arduino/setup-arduino-cli@v2
+        with:
+          version: "1.6.0"
+
+      # Install both supported Arduino platforms.
+      - name: Install Arduino board cores
+        run: |
+          arduino-cli core update-index
+          arduino-cli core install arduino:avr@1.8.8
+          arduino-cli core install arduino:renesas_uno@1.6.0
+
+      # Report installed toolchain versions.
+      - name: Verify toolchain
+        run: |
+          arduino-cli version
+          arduino-cli core list
+
+      # Compile generated firmware for both architectures.
+      - name: Run firmware integration tests
+        env:
+          CONTROLFORGE_FIRMWARE_TESTS: "1"
+        run: |
+          go test ./internal/compiler/... \
+            -run '^TestFirmware' \
+            -v -count=1 -timeout=15m

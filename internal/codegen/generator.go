@@ -1,22 +1,28 @@
 package codegen
 
 import (
+	"encoding/hex"
 	"fmt"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/ethanJohnson9401/controlforge/internal/ast"
+	"github.com/ethanJohnson9401/controlforge/internal/hardware"
 )
 
 type Generator struct {
-	output strings.Builder
-	errors []string
+	output         strings.Builder
+	errors         []string
+	hardwareConfig *hardware.Config
 }
 
 func New() *Generator {
 	return &Generator{
-		output: strings.Builder{},
-		errors: []string{},
+		output:         strings.Builder{},
+		errors:         []string{},
+		hardwareConfig: nil,
 	}
 }
 
@@ -62,8 +68,14 @@ func (g *Generator) translateDataType(dataType string) string {
 	}
 }
 
+// normalizeIdentifier converts a Structured Text identifier
+// into a safe and collision-free C++ identifier.
 func (g *Generator) normalizeIdentifier(name string) string {
-	return "cf_var_" + strings.ToLower(name)
+	normalized := strings.ToLower(name)
+	if strings.Contains(normalized, "_") {
+		return "cf_encoded_" + hex.EncodeToString([]byte(normalized))
+	}
+	return "cf_var_" + normalized
 }
 
 func (g *Generator) generateDeclaration(decl *ast.VariableDeclaration) {
@@ -194,27 +206,154 @@ func (g *Generator) generateStatement(statement ast.Statement) {
 	}
 }
 
+// generateInputSetup generates GPIO initialization
+// instructions for all configured hardware inputs.
+func (g *Generator) generateInputSetup() {
+	// Return immediately if hardwareConfig is nil.
+	if g.hardwareConfig == nil {
+		return
+	}
+	// Retrieve sorted input names.
+	inputNames := slices.Sorted(maps.Keys(g.hardwareConfig.Inputs))
+	// Iterate through the configured inputs.
+	for _, name := range inputNames {
+		// Normalize each input mode.
+		input := g.hardwareConfig.Inputs[name]
+		mode := strings.ToUpper(strings.TrimSpace(input.Mode))
+		// Generate the pinMode instruction.
+		instruction := fmt.Sprintf("    pinMode(%d, %s);", *input.Pin, mode)
+		// Write the instruction to the output buffer.
+		g.writeLine(instruction)
+	}
+}
+
+// generateOutputSetup generates GPIO initialization
+// instructions for all configured hardware outputs.
+func (g *Generator) generateOutputSetup() {
+	// Return if the hardware configuration is nil.
+	if g.hardwareConfig == nil {
+		return
+	}
+	// Retrieve sorted output names.
+	outputNames := slices.Sorted(maps.Keys(g.hardwareConfig.Outputs))
+	// Iterate through the configured outputs.
+	for _, name := range outputNames {
+		// Retrieve the output configuration.
+		output := g.hardwareConfig.Outputs[name]
+		// Determine the inactive electrical level.
+		level := "LOW"
+		if output.ActiveLow {
+			level = "HIGH"
+		}
+		// Generate and write the digitalWrite instruction.
+		instruction := fmt.Sprintf("    digitalWrite(%d, %s);", *output.Pin, level)
+		g.writeLine(instruction)
+		// Generate and write the pinMode instruction.
+		instruction = fmt.Sprintf("    pinMode(%d, OUTPUT);", *output.Pin)
+		g.writeLine(instruction)
+	}
+}
+
 func (g *Generator) generateSetup() {
-	// Write the function opening.
 	g.writeLine("void setup() {")
-	// Write the function closing.
+
+	// Call input initialization directly.
+	g.generateInputSetup()
+	// Conditionally insert a blank line.
+	if g.hardwareConfig != nil &&
+		len(g.hardwareConfig.Inputs) > 0 &&
+		len(g.hardwareConfig.Outputs) > 0 {
+		g.writeLine("")
+	}
+	// Call output initialization directly.
+	g.generateOutputSetup()
+
 	g.writeLine("}")
-	// Write a blank line.
 	g.writeLine("")
 }
 
+// generateInputRead generates instructions that read
+// physical GPIO inputs into Structured Text variables.
+func (g *Generator) generateInputRead() {
+	// Return if the hardware configuration is nil.
+	if g.hardwareConfig == nil {
+		return
+	}
+	// Retrieve sorted input names.
+	inputNames := slices.Sorted(maps.Keys(g.hardwareConfig.Inputs))
+	// Iterate through the configured inputs.
+	for _, name := range inputNames {
+		// Retrieve the input configuration.
+		input := g.hardwareConfig.Inputs[name]
+		// Normalize the variable's C++ identifier.
+		varName := g.normalizeIdentifier(name)
+		// Determine the electrical level representing TRUE.
+		level := "HIGH"
+		if input.ActiveLow {
+			level = "LOW"
+		}
+		// Generate the digitalRead assignment.
+		statement := fmt.Sprintf("    %s = digitalRead(%d) == %s;", varName, *input.Pin, level)
+		// Write the instruction to the output buffer.
+		g.writeLine(statement)
+	}
+}
+
+// generateOutputWrite generates instructions that write
+// Structured Text variable values to physical GPIO outputs.
+func (g *Generator) generateOutputWrite() {
+	// Return if the hardware configuration is nil.
+	if g.hardwareConfig == nil {
+		return
+	}
+	// Retrieve sorted output names.
+	outputNames := slices.Sorted(maps.Keys(g.hardwareConfig.Outputs))
+	// Iterate through the configured outputs.
+	for _, name := range outputNames {
+		// Retrieve the output configuration.
+		output := g.hardwareConfig.Outputs[name]
+		// Normalize the variable's C++ identifier.
+		varName := g.normalizeIdentifier(name)
+		// Determine the electrical levels for TRUE and FALSE.
+		trueLevel := "HIGH"
+		falseLevel := "LOW"
+		if output.ActiveLow {
+			trueLevel = "LOW"
+			falseLevel = "HIGH"
+		}
+		// Generate the digitalWrite instruction.
+		statement := fmt.Sprintf("    digitalWrite(%d, %s ? %s : %s);", *output.Pin, varName, trueLevel, falseLevel)
+		// Write the instruction to the output buffer.
+		g.writeLine(statement)
+	}
+}
+
 func (g *Generator) generateLoop(statements []ast.Statement) {
-	// Write the function opening.
 	g.writeLine("void loop() {")
-	// Iterate through all statements.
+
+	// Generate physical input reads.
+	g.generateInputRead()
+	// Insert a blank line if inputs and statements exist.
+	if g.hardwareConfig != nil && len(g.hardwareConfig.Inputs) > 0 && len(statements) > 0 {
+		g.writeLine("")
+	}
+	// Generate all Structured Text statements.
 	for _, statement := range statements {
 		g.generateStatement(statement)
 	}
-	// Write the function closing.
+
+	// Insert a blank line before outputs if
+	// inputs or statements were generated.
+	if g.hardwareConfig != nil && len(g.hardwareConfig.Outputs) > 0 && (len(statements) > 0 || len(g.hardwareConfig.Inputs) > 0) {
+		g.writeLine("")
+	}
+	// Generate physical output writes.
+	g.generateOutputWrite()
+
 	g.writeLine("}")
 }
 
-func (g *Generator) Generate(program *ast.Program) bool {
+func (g *Generator) generate(program *ast.Program) bool {
 	// Reset the output buffer.
 	g.output.Reset()
 	// Reset the errors slice.
@@ -240,4 +379,24 @@ func (g *Generator) Generate(program *ast.Program) bool {
 	g.generateLoop(program.Statements)
 	// Return whether generation succeeded.
 	return len(g.errors) == 0
+}
+
+// Generate produces Arduino C++ without hardware mappings.
+func (g *Generator) Generate(program *ast.Program) bool {
+	// Clear the hardware configuration.
+	g.hardwareConfig = nil
+	// Call the shared generation implementation.
+	return g.generate(program)
+}
+
+// GenerateWithHardware produces Arduino C++ using
+// a validated hardware configuration.
+func (g *Generator) GenerateWithHardware(
+	program *ast.Program,
+	config *hardware.Config,
+) bool {
+	// Store the hardware configuration.
+	g.hardwareConfig = config
+	// Call the shared generation implementation.
+	return g.generate(program)
 }

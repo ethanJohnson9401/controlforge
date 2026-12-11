@@ -1,6 +1,7 @@
 
 <script lang="ts">
     import PhysicalWiringView from "./PhysicalWiringView.svelte";
+    import SchematicView from "./SchematicView.svelte";
 
     import {
         generateCircuit,
@@ -12,15 +13,25 @@
         CircuitPolicy
     } from "../services/circuit";
 
+    type View = "physical" | "schematic" | "netlist";
+
+    let view = $state<View>("physical");
+
     let board = $state(
         "arduino-uno-r4-wifi"
     );
 
+    let switchType = $state("push-button");
+
     let externalPull = $state(false);
+
+    let activeLowInput = $state(true);
 
     let activeLowLED = $state(false);
 
     let onboardOnly = $state(false);
+
+    let targetCurrent = $state(5);
 
     let loading = $state(false);
 
@@ -80,9 +91,9 @@ inputs:
   Button:
     pin: 2
     mode: ${externalPull ? "INPUT" : "INPUT_PULLUP"}
-    active_low: true
+    active_low: ${activeLowInput}
     component:
-      type: push-button
+      type: ${switchType}
 
 outputs:
   LED:
@@ -92,7 +103,7 @@ outputs:
       type: led
       parameters:
         forward_voltage_mv: 2000
-        target_current_ma: 5
+        target_current_ma: ${targetCurrent}
         max_current_ma: 20
 `;
     }
@@ -101,7 +112,6 @@ outputs:
         if (loading) return;
 
         loading = true;
-
         error = "";
         result = null;
 
@@ -149,11 +159,23 @@ outputs:
             loading = false;
         }
     }
+
+    function endpointLabel(
+        ownerId: string,
+        terminalId: string
+    ): string {
+        const symbol =
+            result?.schematic?.symbols.find(
+                item => item.id === ownerId
+            );
+
+        return `${symbol?.reference ?? ownerId}.${terminalId}`;
+    }
 </script>
 
 <main class="preview">
     <header>
-        <h1>Physical Wiring Renderer Test</h1>
+        <h1>ControlForge Circuit Renderer Test</h1>
 
         <p>
             Development preview using explicit
@@ -161,73 +183,208 @@ outputs:
         </p>
     </header>
 
-    <div class="controls">
-        <select
-                bind:value={board}
-                disabled={loading}
-        >
-            <option value="arduino-uno">
-                Arduino Uno R3
-            </option>
+    <fieldset disabled={loading}>
+        <legend>Test configuration</legend>
 
-            <option value="arduino-uno-r4-wifi">
-                Arduino Uno R4 WiFi
-            </option>
-        </select>
+        <div class="controls">
+            <label class="field">
+                Board
 
-        <label>
-            <input
-                    type="checkbox"
-                    bind:checked={externalPull}
-                    disabled={loading || onboardOnly}
-            />
+                <select bind:value={board}>
+                    <option value="arduino-uno">
+                        Arduino Uno R3
+                    </option>
 
-            External pull-up
-        </label>
+                    <option value="arduino-uno-r4-wifi">
+                        Arduino Uno R4 WiFi
+                    </option>
+                </select>
+            </label>
 
-        <label>
-            <input
-                    type="checkbox"
-                    bind:checked={activeLowLED}
-                    disabled={loading || onboardOnly}
-            />
+            <label class="field">
+                Input component
 
-            Active-low LED
-        </label>
+                <select
+                        bind:value={switchType}
+                        disabled={onboardOnly}
+                >
+                    <option value="push-button">
+                        Push button
+                    </option>
 
-        <label>
-            <input
-                    type="checkbox"
-                    bind:checked={onboardOnly}
-                    disabled={loading}
-            />
+                    <option value="spst-switch">
+                        SPST switch
+                    </option>
+                </select>
+            </label>
 
-            Built-in LED only
-        </label>
+            <label class="field">
+                Target LED current (mA)
 
-        <button
-                type="button"
-                disabled={loading}
-                onclick={generate}
-        >
-            {loading ? "Generating..." : "Generate"}
-        </button>
-    </div>
+                <input
+                        type="number"
+                        min="1"
+                        max="20"
+                        step="1"
+                        bind:value={targetCurrent}
+                        disabled={onboardOnly}
+                />
+            </label>
+        </div>
+
+        <div class="controls">
+            <label>
+                <input
+                        type="checkbox"
+                        bind:checked={externalPull}
+                        disabled={onboardOnly}
+                />
+
+                External bias resistor
+            </label>
+
+            <label>
+                <input
+                        type="checkbox"
+                        bind:checked={activeLowInput}
+                        disabled={onboardOnly}
+                />
+
+                Active-low input
+            </label>
+
+            <label>
+                <input
+                        type="checkbox"
+                        bind:checked={activeLowLED}
+                        disabled={onboardOnly}
+                />
+
+                Active-low LED
+            </label>
+
+            <label>
+                <input
+                        type="checkbox"
+                        bind:checked={onboardOnly}
+                />
+
+                Built-in LED only
+            </label>
+
+            <button
+                    type="button"
+                    onclick={generate}
+            >
+                {loading ? "Generating..." : "Generate"}
+            </button>
+        </div>
+    </fieldset>
 
     {#if error}
         <pre role="alert">{error}</pre>
     {/if}
 
-    {#if result?.success && result.physical}
-        <PhysicalWiringView
-                scene={result.physical}
-                bind:selectedComponentId
-                bind:selectedNetId
-        />
+    {#if result?.success && result.physical && result.schematic && result.netlist}
+        <nav
+                class="view-selector"
+                aria-label="Circuit visualization"
+        >
+            <button
+                    type="button"
+                    class:active={view === "physical"}
+                    aria-pressed={view === "physical"}
+                    onclick={() => view = "physical"}
+            >
+                Physical wiring
+            </button>
+
+            <button
+                    type="button"
+                    class:active={view === "schematic"}
+                    aria-pressed={view === "schematic"}
+                    onclick={() => view = "schematic"}
+            >
+                Electrical schematic
+            </button>
+
+            <button
+                    type="button"
+                    class:active={view === "netlist"}
+                    aria-pressed={view === "netlist"}
+                    onclick={() => view = "netlist"}
+            >
+                Netlist
+            </button>
+        </nav>
+
+        {#if view === "physical"}
+            <PhysicalWiringView
+                    scene={result.physical}
+                    bind:selectedComponentId
+                    bind:selectedNetId
+            />
+
+        {:else if view === "schematic"}
+            <SchematicView
+                    scene={result.schematic}
+                    bind:selectedComponentId
+                    bind:selectedNetId
+            />
+
+        {:else}
+            <section class="netlist">
+                <table>
+                    <thead>
+                    <tr>
+                        <th>Net</th>
+                        <th>Category</th>
+                        <th>Electrical endpoints</th>
+                    </tr>
+                    </thead>
+
+                    <tbody>
+                    {#each result.netlist.nets as net (net.id)}
+                        <tr class:selected={selectedNetId === net.id}>
+                            <td>
+                                <button
+                                        type="button"
+                                        onclick={() =>
+                                            selectedNetId = net.id}
+                                >
+                                    {net.id}
+                                </button>
+                            </td>
+
+                            <td>{net.kind}</td>
+
+                            <td>
+                                {#each net.endpoints as endpoint}
+                                    <div>
+                                        {endpointLabel(
+                                            endpoint.ownerId,
+                                            endpoint.terminalId
+                                        )}
+                                    </div>
+                                {/each}
+                            </td>
+                        </tr>
+                    {/each}
+                    </tbody>
+                </table>
+
+                {#if result.netlist.nets.length === 0}
+                    <p>
+                        No external electrical nets.
+                    </p>
+                {/if}
+            </section>
+        {/if}
 
         <details>
             <summary>
                 Generation diagnostics
+                ({result.warnings.length})
             </summary>
 
             {#each result.warnings as warning}
@@ -256,13 +413,28 @@ outputs:
         color: var(--text-secondary);
     }
 
+    fieldset {
+        padding: 16px;
+        margin: 20px 0;
+        border: 1px solid var(--border-color);
+        border-radius: var(--radius-sm);
+    }
+
+    legend {
+        font-size: 12px;
+        color: var(--text-secondary);
+    }
+
     .controls {
         display: flex;
         align-items: center;
         flex-wrap: wrap;
         gap: 16px;
-        margin: 20px 0;
         font-size: 12px;
+    }
+
+    .controls + .controls {
+        margin-top: 16px;
     }
 
     .controls label {
@@ -271,13 +443,43 @@ outputs:
         gap: 6px;
     }
 
+    .controls .field {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
     select,
-    button {
+    button,
+    input[type="number"] {
         padding: 8px;
         background: var(--bg-toolbar);
         color: inherit;
         border: 1px solid var(--border-color);
         border-radius: var(--radius-sm);
+    }
+
+    input[type="number"] {
+        width: 100px;
+    }
+
+    button {
+        cursor: pointer;
+    }
+
+    button:hover:not(:disabled) {
+        background: var(--bg-hover);
+    }
+
+    .view-selector {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-bottom: 20px;
+    }
+
+    .view-selector button.active {
+        background: var(--bg-selection);
+        border-color: var(--accent);
     }
 
     pre {
@@ -288,5 +490,35 @@ outputs:
     details {
         margin-top: 16px;
         font-size: 12px;
+    }
+
+    .netlist {
+        overflow: auto;
+    }
+
+    table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 12px;
+    }
+
+    th,
+    td {
+        padding: 10px;
+        text-align: left;
+        vertical-align: top;
+        border-bottom: 1px solid var(--border-color);
+    }
+
+    th {
+        background: var(--bg-toolbar);
+    }
+
+    tr.selected {
+        background: var(--bg-selection);
+    }
+
+    td div + div {
+        margin-top: 6px;
     }
 </style>

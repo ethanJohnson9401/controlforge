@@ -30,19 +30,40 @@
         gotoLine
     } from "@codemirror/search";
 
-    import { indentUnit } from "@codemirror/language";
-    import { yaml } from "@codemirror/lang-yaml";
+    import {
+        autocompletion,
+        closeCompletion,
+        completionStatus,
+        acceptCompletion,
+        nextSnippetField,
+        prevSnippetField
+    } from "@codemirror/autocomplete";
+
+    import {
+        indentUnit
+    } from "@codemirror/language";
+
+    import {
+        yaml
+    } from "@codemirror/lang-yaml";
 
     import {
         structuredTextLanguage
     } from "../editor/structuredText";
 
     import {
+        structuredTextCompletions
+    } from "../editor/completions";
+
+    import {
+        structuredTextIndentation,
+        structuredTextIndentOnInput
+    } from "../editor/indentation";
+
+    import {
         controlForgeTheme,
         controlForgeSyntaxHighlighting
     } from "../editor/theme";
-
-    // Component properties.
 
     interface Props {
         source: string;
@@ -69,15 +90,10 @@
         onHistoryChange
     }: Props = $props();
 
-    // CodeMirror instance.
-
     let host: HTMLDivElement;
 
     let view =
         $state.raw<EditorView | null>(null);
-
-    // Compartments allow configuration changes
-    // without recreating the editor.
 
     const languageCompartment =
         new Compartment();
@@ -88,8 +104,6 @@
     const indentationCompartment =
         new Compartment();
 
-    // Language configuration.
-
     function getLanguageExtension(
         languageName: string
     ) {
@@ -98,11 +112,31 @@
             ) {
             case "yaml":
             case "yml":
-                return yaml();
+                return [
+                    yaml()
+                ];
 
             case "structured text":
             case "st":
-                return structuredTextLanguage;
+                return [
+                    structuredTextLanguage,
+
+                    structuredTextIndentation,
+
+                    structuredTextLanguage.data.of({
+                        autocomplete:
+                        structuredTextCompletions,
+
+                        indentOnInput:
+                        structuredTextIndentOnInput
+                    }),
+
+                    autocompletion({
+                        activateOnTyping: true,
+                        maxRenderedOptions: 12,
+                        defaultKeymap: true
+                    })
+                ];
 
             default:
                 return [];
@@ -130,12 +164,54 @@
     ) {
         return [
             EditorState.readOnly.of(value),
+
             EditorView.editable.of(!value)
         ];
     }
 
-    // Report editor history availability
-    // to the parent application.
+    // Tab first accepts completions or advances
+    // through a snippet. Otherwise, indent.
+
+    const editorKeymap = keymap.of([
+        {
+            key: "Tab",
+
+            run(editor) {
+                if (editor.state.readOnly) {
+                    return false;
+                }
+
+                if (
+                    completionStatus(editor.state)
+                    === "active"
+                ) {
+                    return acceptCompletion(editor);
+                }
+
+                if (nextSnippetField(editor)) {
+                    return true;
+                }
+
+                return indentWithTab.run?.(
+                    editor
+                ) ?? false;
+            },
+
+            shift(editor) {
+                if (editor.state.readOnly) {
+                    return false;
+                }
+
+                if (prevSnippetField(editor)) {
+                    return true;
+                }
+
+                return indentWithTab.shift?.(
+                    editor
+                ) ?? false;
+            }
+        }
+    ]);
 
     function reportHistory(
         state: EditorState
@@ -206,19 +282,20 @@
         return selectAll(view);
     }
 
-    // Initialize CodeMirror.
-    //
-    // Each document owns a separate EditorView
-    // and therefore independent editor history.
+    // Each document retains its own editor
+    // instance, selection and history.
 
     onMount(() => {
         const state = EditorState.create({
             doc: source,
 
             extensions: [
+                editorKeymap,
+
                 basicSetup,
 
                 controlForgeTheme,
+
                 controlForgeSyntaxHighlighting,
 
                 EditorState.tabSize.of(4),
@@ -235,10 +312,6 @@
                     getReadonlyExtensions(readonly)
                 ),
 
-                keymap.of([
-                    indentWithTab
-                ]),
-
                 EditorView.contentAttributes.of({
                     "aria-label": `${language} editor`,
                     spellcheck: "false",
@@ -253,9 +326,6 @@
                                 update.state.doc.toString();
 
                             if (content !== source) {
-                                // Send changes directly to the
-                                // document associated with this editor.
-
                                 if (onSourceChange) {
                                     onSourceChange(content);
                                 } else {
@@ -263,9 +333,6 @@
                                 }
                             }
                         }
-
-                        // Only notify the parent when
-                        // history availability changes.
 
                         const oldUndo =
                             undoDepth(update.startState);
@@ -303,13 +370,7 @@
         };
     });
 
-    // Synchronize external document changes.
-    //
-    // Examples include graphical hardware
-    // configuration updates.
-    //
-    // External changes are recorded as separate
-    // undoable transactions.
+    // External document synchronization.
 
     $effect(() => {
         const currentView = view;
@@ -330,7 +391,10 @@
             currentView.dispatch({
                 changes: {
                     from: 0,
-                    to: currentView.state.doc.length,
+
+                    to:
+                    currentView.state.doc.length,
+
                     insert: nextSource
                 },
 
@@ -347,7 +411,7 @@
         });
     });
 
-    // Update syntax highlighting and indentation.
+    // Language configuration.
 
     $effect(() => {
         const currentView = view;
@@ -376,8 +440,7 @@
         });
     });
 
-    // Update read-only mode without clearing
-    // history or recreating the editor.
+    // Workspace locking.
 
     $effect(() => {
         const currentView = view;
@@ -388,6 +451,10 @@
         }
 
         untrack(() => {
+            if (nextReadonly) {
+                closeCompletion(currentView);
+            }
+
             currentView.dispatch({
                 effects:
                     readonlyCompartment.reconfigure(
@@ -399,19 +466,24 @@
         });
     });
 
-    // Restore the active editor after a tab switch.
+    // Restore active editor focus.
     //
-    // CodeMirror retains its internal selection,
-    // cursor position and editor history.
-    //
-    // Restoring focus makes that selection active
-    // again without requiring another mouse click.
+    // Close completion popups when switching
+    // away from a document.
 
     $effect(() => {
         const currentView = view;
         const isActive = active;
 
-        if (!currentView || !isActive) {
+        if (!currentView) {
+            return;
+        }
+
+        if (!isActive) {
+            untrack(() => {
+                closeCompletion(currentView);
+            });
+
             return;
         }
 
@@ -424,8 +496,6 @@
             }
 
             currentView.requestMeasure();
-
-            // Do not steal focus from an open dialog.
 
             if (
                 !readonly &&

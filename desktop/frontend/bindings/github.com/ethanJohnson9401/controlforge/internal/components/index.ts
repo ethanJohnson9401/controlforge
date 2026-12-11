@@ -14,7 +14,10 @@ export type {
     CompatibilityDiagnostic,
     ConfigurationResult,
     Definition,
+    Geometry,
+    GeometryPoint,
     Instance,
     ParameterDefinition,
+    PhysicalTerminal,
     TerminalDefinition
 } from "./models.js";

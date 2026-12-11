@@ -118,6 +118,30 @@ export enum DiagnosticSeverity {
 };
 
 /**
+ * Geometry describes the illustrative physical
+ * representation of a component.
+ *
+ * Dimensions are drawing units, not millimeters.
+ * This model is not a PCB footprint.
+ */
+export interface Geometry {
+    "definitionId": string;
+    "width": number;
+    "height": number;
+    "illustrative": boolean;
+    "terminals": PhysicalTerminal[] | null;
+}
+
+/**
+ * GeometryPoint represents a position in a
+ * component's local drawing coordinate system.
+ */
+export interface GeometryPoint {
+    "x": number;
+    "y": number;
+}
+
+/**
  * Instance describes a particular component
  * placed into a user's project.
  */
@@ -162,6 +186,17 @@ export interface ParameterDefinition {
     "maximum": number;
     "default": number | null;
     "required": boolean;
+}
+
+/**
+ * PhysicalTerminal describes an illustrative
+ * physical connection on an external component.
+ */
+export interface PhysicalTerminal {
+    "id": string;
+    "electricalId": string;
+    "label": string;
+    "position": GeometryPoint;
 }
 
 /**

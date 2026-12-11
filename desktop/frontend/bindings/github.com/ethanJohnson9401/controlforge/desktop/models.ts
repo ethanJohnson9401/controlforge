@@ -3,6 +3,9 @@
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as circuit$0 from "../internal/circuit/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as hardware$0 from "../internal/hardware/models.js";
 
 /**
@@ -34,6 +37,24 @@ export interface BoardInfo {
     "digitalPins": number[] | null;
     "reservedPins": ReservedPinInfo[] | null;
     "inputModes": string[] | null;
+}
+
+/**
+ * CircuitGenerationResult contains both visual
+ * representations of a single electrical netlist.
+ *
+ * Success indicates that the generation pipeline
+ * completed, not that electrical safety is certified.
+ */
+export interface CircuitGenerationResult {
+    "success": boolean;
+    "design": circuit$0.DesignResult;
+    "netlist"?: circuit$0.Netlist | null;
+    "allocation"?: circuit$0.PhysicalAllocation | null;
+    "physical"?: circuit$0.WiringScene | null;
+    "schematic"?: circuit$0.SchematicScene | null;
+    "errors": string[] | null;
+    "warnings": string[] | null;
 }
 
 /**

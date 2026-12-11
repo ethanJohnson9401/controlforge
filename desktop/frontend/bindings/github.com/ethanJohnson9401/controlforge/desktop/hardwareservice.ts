@@ -13,6 +13,9 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as circuit$0 from "../internal/circuit/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as components$0 from "../internal/components/models.js";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
@@ -47,6 +50,17 @@ export function CheckComponentConfiguration(configuration: $models.HardwareConfi
  */
 export function DiscoverVariables(source: string): $CancellablePromise<$models.HardwareVariablesResult> {
     return $Call.ByID(2836181455, source);
+}
+
+/**
+ * GenerateCircuit generates both circuit views
+ * from the current editor buffers.
+ *
+ * The operation does not modify project files,
+ * compile firmware or communicate with hardware.
+ */
+export function GenerateCircuit(request: circuit$0.DesignRequest): $CancellablePromise<$models.CircuitGenerationResult> {
+    return $Call.ByID(3972018473, request);
 }
 
 /**

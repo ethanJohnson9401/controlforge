@@ -22,13 +22,15 @@ func (l *Lexer) current() rune {
 	if l.position >= len(l.source) {
 		return eofRune
 	}
+
 	return l.source[l.position]
 }
 
 func (l *Lexer) peek() rune {
-	if (l.position + 1) >= len(l.source) {
+	if l.position+1 >= len(l.source) {
 		return eofRune
 	}
+
 	return l.source[l.position+1]
 }
 
@@ -53,6 +55,93 @@ func (l *Lexer) skipWhitespace() {
 	}
 }
 
+// skipLineComment consumes a comment beginning
+// with // until the next newline or EOF.
+func (l *Lexer) skipLineComment() {
+	l.advance()
+	l.advance()
+
+	for l.current() != '\n' &&
+		l.current() != eofRune {
+		l.advance()
+	}
+}
+
+// skipBlockComment consumes an IEC-style block
+// comment, including nested block comments.
+//
+// An unterminated comment produces an illegal
+// token at the original opening delimiter.
+func (l *Lexer) skipBlockComment() *Token {
+	startLine := l.line
+	startColumn := l.column
+
+	l.advance()
+	l.advance()
+
+	depth := 1
+
+	for depth > 0 {
+		if l.current() == eofRune {
+			return &Token{
+				Type:    TokenIllegal,
+				Literal: "unterminated block comment",
+				Line:    startLine,
+				Column:  startColumn,
+			}
+		}
+
+		if l.current() == '(' &&
+			l.peek() == '*' {
+			depth++
+
+			l.advance()
+			l.advance()
+
+			continue
+		}
+
+		if l.current() == '*' &&
+			l.peek() == ')' {
+			depth--
+
+			l.advance()
+			l.advance()
+
+			continue
+		}
+
+		l.advance()
+	}
+
+	return nil
+}
+
+// skipTrivia consumes whitespace and comments
+// before the next meaningful language token.
+func (l *Lexer) skipTrivia() *Token {
+	for {
+		l.skipWhitespace()
+
+		switch {
+		case l.current() == '/' &&
+			l.peek() == '/':
+
+			l.skipLineComment()
+
+		case l.current() == '(' &&
+			l.peek() == '*':
+
+			if token := l.skipBlockComment(); token != nil {
+				return token
+			}
+
+		default:
+			return nil
+		}
+	}
+}
+
 func (l *Lexer) readIdentifier() string {
 	start := l.position
 
@@ -60,7 +149,9 @@ func (l *Lexer) readIdentifier() string {
 		l.advance()
 	}
 
-	return string(l.source[start:l.position])
+	return string(
+		l.source[start:l.position],
+	)
 }
 
 func (l *Lexer) readSymbol() Token {
@@ -106,37 +197,33 @@ func (l *Lexer) readSymbol() Token {
 		Line:    startLine,
 		Column:  startColumn,
 	}
-
 }
 
 func (l *Lexer) NextToken() Token {
-	// Skip whitespace.
-	l.skipWhitespace()
-	// Check whether the current rune starts an identifier.
+	if token := l.skipTrivia(); token != nil {
+		return *token
+	}
+
 	if isIdentifierStart(l.current()) {
-		// If so, capture its starting location,
-		// extract its literal, classify it and return a token.
 		startLine := l.line
 		startColumn := l.column
 
 		literal := l.readIdentifier()
 
-		tokenType := LookupIdentifier(literal)
-
 		return Token{
-			Type:    tokenType,
+			Type:    LookupIdentifier(literal),
 			Literal: literal,
 			Line:    startLine,
 			Column:  startColumn,
 		}
 	}
-	// Otherwise, delegate to readSymbol().
 
 	return l.readSymbol()
 }
 
 func isLetter(ch rune) bool {
-	return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')
+	return (ch >= 'a' && ch <= 'z') ||
+		(ch >= 'A' && ch <= 'Z')
 }
 
 func isDigit(ch rune) bool {
@@ -144,7 +231,10 @@ func isDigit(ch rune) bool {
 }
 
 func isWhitespace(ch rune) bool {
-	return (ch == ' ') || (ch == '\t') || (ch == '\n') || (ch == '\r')
+	return ch == ' ' ||
+		ch == '\t' ||
+		ch == '\n' ||
+		ch == '\r'
 }
 
 func isIdentifierStart(ch rune) bool {
@@ -152,5 +242,6 @@ func isIdentifierStart(ch rune) bool {
 }
 
 func isIdentifierPart(ch rune) bool {
-	return isIdentifierStart(ch) || isDigit(ch)
+	return isIdentifierStart(ch) ||
+		isDigit(ch)
 }

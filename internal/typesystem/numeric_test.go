@@ -250,7 +250,7 @@ func TestNumericInvalidValues(t *testing.T) {
 		{"NaN", true, REAL},
 		{"Inf", true, REAL},
 		{"0xFF", false, INT},
-		{"100_000", false, DINT},
+		{"100__000", false, DINT},
 		{"", false, INT},
 		{"--1", false, INT},
 		{"1.2", false, REAL},

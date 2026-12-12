@@ -195,8 +195,8 @@ func TestNumericMalformedParsing(t *testing.T) {
 		"1.2.3",
 		"1e",
 		"1e-",
-		"100_000",
-		"16#FF",
+		"100__000",
+		"16#FG",
 		"-",
 		"+",
 	} {

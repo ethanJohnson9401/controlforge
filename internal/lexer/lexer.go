@@ -211,10 +211,20 @@ func (l *Lexer) NextToken() Token {
 	}
 
 	if isIdentifierStart(l.current()) {
+		start := l.position
+
 		startLine := l.line
 		startColumn := l.column
 
 		literal := l.readIdentifier()
+
+		if l.current() == '#' {
+			return l.readTypedNumericLiteral(
+				start,
+				startLine,
+				startColumn,
+			)
+		}
 
 		return Token{
 			Type:    LookupIdentifier(literal),

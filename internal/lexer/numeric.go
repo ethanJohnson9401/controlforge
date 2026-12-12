@@ -1,92 +1,134 @@
 package lexer
 
-// readNumericLiteral scans a decimal integer or
-// floating-point literal.
-//
-// Supported forms:
-//
-//	123
-//	12.34
-//	1e3
-//	1.25E-3
-//
-// Leading signs are separate tokens so that
-// future arithmetic expressions remain unambiguous.
-func (l *Lexer) readNumericLiteral() Token {
-	start := l.position
-	line := l.line
-	column := l.column
+import (
+	"github.com/ethanJohnson9401/controlforge/internal/typesystem"
+)
 
-	tokenType := TokenIntegerLiteral
+// consumeNumericDigits scans decimal digits and
+// separators. Separator placement is validated later.
+func (l *Lexer) consumeNumericDigits() {
+	for isDigit(l.current()) ||
+		l.current() == '_' {
 
-	consumeDigits := func() bool {
-		initial := l.position
+		l.advance()
+	}
+}
 
-		for isDigit(l.current()) {
+// scanNumericBody consumes the body of a numeric
+// literal, without an explicit type or leading sign.
+func (l *Lexer) scanNumericBody() {
+	l.consumeNumericDigits()
+
+	// Based literals may contain hexadecimal letters.
+	// Scan them separately so hexadecimal E is not
+	// interpreted as a decimal exponent.
+	if l.current() == '#' {
+		l.advance()
+
+		for isIdentifierPart(l.current()) ||
+			l.current() == '#' ||
+			l.current() == '.' {
+
 			l.advance()
 		}
 
-		return l.position > initial
+		return
 	}
 
-	consumeDigits()
-
-	// Optional decimal fraction.
 	if l.current() == '.' {
-		tokenType = TokenRealLiteral
-
 		l.advance()
 
-		if !consumeDigits() {
-			tokenType = TokenIllegal
-		}
+		l.consumeNumericDigits()
 	}
 
-	// Optional scientific notation.
-	if l.current() == 'e' || l.current() == 'E' {
-		if tokenType != TokenIllegal {
-			tokenType = TokenRealLiteral
-		}
+	if l.current() == 'e' ||
+		l.current() == 'E' {
 
 		l.advance()
 
 		if l.current() == '+' ||
 			l.current() == '-' {
+
 			l.advance()
 		}
 
-		if !consumeDigits() {
-			tokenType = TokenIllegal
-		}
+		l.consumeNumericDigits()
 	}
 
-	// Reject malformed literals such as:
-	//
-	// 123ABC
-	// 1.2.3
-	// 100_000
-	// 16#FF
-	//
-	// Digit separators and alternate bases
-	// will be implemented separately.
-	if isIdentifierStart(l.current()) ||
-		l.current() == '.' ||
-		l.current() == '#' {
+	// Consume malformed trailing characters so the
+	// entire invalid literal becomes one illegal token.
+	for isIdentifierPart(l.current()) ||
+		l.current() == '#' ||
+		l.current() == '.' {
 
-		tokenType = TokenIllegal
+		l.advance()
+	}
+}
 
-		for isIdentifierPart(l.current()) ||
-			l.current() == '.' ||
-			l.current() == '#' {
+func (l *Lexer) finishNumericLiteral(
+	start int,
+	line int,
+	column int,
+) Token {
+	text := string(
+		l.source[start:l.position],
+	)
 
-			l.advance()
-		}
+	spelling, err :=
+		typesystem.ParseNumericSpelling(text)
+
+	kind := TokenIntegerLiteral
+
+	if err != nil {
+		kind = TokenIllegal
+
+	} else if spelling.Real {
+		kind = TokenRealLiteral
 	}
 
 	return Token{
-		Type:    tokenType,
-		Literal: string(l.source[start:l.position]),
+		Type:    kind,
+		Literal: text,
 		Line:    line,
 		Column:  column,
 	}
+}
+
+func (l *Lexer) readNumericLiteral() Token {
+	start := l.position
+	line := l.line
+	column := l.column
+
+	l.scanNumericBody()
+
+	return l.finishNumericLiteral(
+		start,
+		line,
+		column,
+	)
+}
+
+// readTypedNumericLiteral continues scanning after
+// an identifier immediately followed by '#'.
+func (l *Lexer) readTypedNumericLiteral(
+	start int,
+	line int,
+	column int,
+) Token {
+	// Consume the explicit type separator.
+	l.advance()
+
+	if l.current() == '+' ||
+		l.current() == '-' {
+
+		l.advance()
+	}
+
+	l.scanNumericBody()
+
+	return l.finishNumericLiteral(
+		start,
+		line,
+		column,
+	)
 }

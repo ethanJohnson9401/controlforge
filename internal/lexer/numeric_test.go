@@ -142,8 +142,8 @@ func TestNumericMalformedLiterals(t *testing.T) {
 		"1e-",
 		"1eABC",
 		"1.2E+ABC",
-		"100_000",
-		"16#FF",
+		"100__000",
+		"16#FG",
 	} {
 		t.Run(value, func(t *testing.T) {
 			l := New(value)

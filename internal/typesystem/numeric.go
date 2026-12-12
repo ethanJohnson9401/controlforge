@@ -29,7 +29,7 @@ type ResolvedNumericLiteral struct {
 //
 // The realLiteral argument identifies whether the
 // original AST represents a real-valued literal.
-func ResolveNumericLiteral(
+func resolveDecimalNumericLiteral(
 	text string,
 	realLiteral bool,
 	target string,
@@ -248,4 +248,62 @@ func hasNonzeroMantissa(text string) bool {
 	}
 
 	return false
+}
+
+// ResolveNumericLiteral validates an optionally typed
+// decimal or based numeric literal against its context.
+func ResolveNumericLiteral(
+	text string,
+	realLiteral bool,
+	target string,
+) (ResolvedNumericLiteral, error) {
+	spelling, err := ParseNumericSpelling(text)
+
+	if err != nil {
+		return ResolvedNumericLiteral{}, err
+	}
+
+	definition, exists := Lookup(target)
+
+	if !exists {
+		return ResolvedNumericLiteral{}, fmt.Errorf(
+			"unsupported destination type %q",
+			target,
+		)
+	}
+
+	if spelling.ExplicitType != "" &&
+		!CanAssign(
+			definition.Name,
+			spelling.ExplicitType,
+		) {
+
+		return ResolvedNumericLiteral{}, fmt.Errorf(
+			"cannot assign typed literal %s to %s",
+			spelling.ExplicitType,
+			definition.Name,
+		)
+	}
+
+	if spelling.Real != realLiteral {
+		return ResolvedNumericLiteral{}, fmt.Errorf(
+			"inconsistent numeric literal category for %q",
+			text,
+		)
+	}
+
+	if spelling.Base != 10 &&
+		!definition.IsInteger() {
+
+		return ResolvedNumericLiteral{}, fmt.Errorf(
+			"based literal cannot be assigned to %s",
+			definition.Name,
+		)
+	}
+
+	return resolveDecimalNumericLiteral(
+		spelling.Decimal,
+		spelling.Real,
+		definition.Name,
+	)
 }

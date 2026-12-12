@@ -217,8 +217,7 @@ func (g *Generator) generateAssignment(
 	if text, kind, numeric := ast.NumericConstant(
 		stmt.Value,
 	); numeric {
-		dataType, exists :=
-			g.variableTypes[target]
+		dataType, exists := g.variableTypes[target]
 
 		if !exists {
 			g.errors = append(
@@ -249,6 +248,26 @@ func (g *Generator) generateAssignment(
 		}
 
 		expression = resolved.CPP
+
+	} else if isArithmeticExpression(stmt.Value) {
+		dataType, exists := g.variableTypes[target]
+
+		if !exists {
+			g.errors = append(
+				g.errors,
+				fmt.Sprintf(
+					"unknown arithmetic assignment target %q",
+					stmt.Target.Value,
+				),
+			)
+
+			return
+		}
+
+		expression = g.generateArithmeticExpression(
+			stmt.Value,
+			dataType,
+		)
 
 	} else {
 		expression = g.generateExpression(

@@ -131,8 +131,8 @@ func TestNumericCompileInvalidLiterals(t *testing.T) {
 		{"REAL", "1e999"},
 		{"REAL", "1e-999"},
 
-		{"INT", "--150"},
-		{"INT", "+-150"},
+		{"INT", "--32768"},
+		{"INT", "+-32769"},
 	}
 
 	for _, test := range tests {

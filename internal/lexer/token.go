@@ -43,6 +43,11 @@ const (
 	TokenRealLiteral
 	TokenPlus
 	TokenMinus
+
+	// Binary arithmetic operators.
+	TokenMultiply
+	TokenDivide
+	TokenMod
 )
 
 func (t TokenType) String() string {
@@ -118,6 +123,16 @@ func (t TokenType) String() string {
 
 	case TokenMinus:
 		return "-"
+
+	case TokenMultiply:
+		return "*"
+
+	case TokenDivide:
+		return "/"
+
+	case TokenMod:
+		return "MOD"
+
 	default:
 		return "UNKNOWN"
 	}

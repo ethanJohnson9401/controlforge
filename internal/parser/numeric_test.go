@@ -259,31 +259,30 @@ func TestNumericRoundTrip(t *testing.T) {
 	}
 }
 
-func TestNumericBinaryArithmeticNotYetSupported(t *testing.T) {
-	for _, value := range []string{
-		"1 + 2",
-		"5 - 3",
-		"2 * 3",
-		"10 / 2",
-	} {
-		t.Run(value, func(t *testing.T) {
-			source := fmt.Sprintf(`
-PROGRAM NumericTest
-VAR
-    Value : INT;
-END_VAR
-Value := %s;
-END_PROGRAM
-`, value)
+func TestNumericBinaryArithmeticParsing(t *testing.T) {
+	tests := []struct {
+		source string
+		want   string
+	}{
+		{"1 + 2", "(1 + 2)"},
+		{"5 - 3", "(5 - 3)"},
+		{"2 * 3", "(2 * 3)"},
+		{"10 / 2", "(10 / 2)"},
+	}
 
-			p := New(lexer.New(source))
+	for _, test := range tests {
+		t.Run(test.source, func(t *testing.T) {
+			expression := numericAssignmentValue(
+				t,
+				test.source,
+			)
 
-			program := p.ParseProgram()
-
-			if program != nil &&
-				len(p.Errors()) == 0 {
-
-				t.Fatal("unsupported arithmetic accepted")
+			if expression.String() != test.want {
+				t.Errorf(
+					"expected %q, got %q",
+					test.want,
+					expression.String(),
+				)
 			}
 		})
 	}

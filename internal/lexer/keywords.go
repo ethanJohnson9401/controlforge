@@ -33,6 +33,8 @@ var keywords = map[string]TokenType{
 	"OR":  TokenOr,
 	"NOT": TokenNot,
 	"XOR": TokenXor,
+
+	"MOD": TokenMod,
 }
 
 func LookupIdentifier(identifier string) TokenType {

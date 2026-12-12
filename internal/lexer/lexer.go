@@ -188,6 +188,12 @@ func (l *Lexer) readSymbol() Token {
 
 	case '-':
 		tokenType = TokenMinus
+
+	case '*':
+		tokenType = TokenMultiply
+
+	case '/':
+		tokenType = TokenDivide
 	}
 
 	if tokenType == TokenAssign {

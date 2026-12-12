@@ -221,6 +221,28 @@ func (a *Analyzer) analyzeAssignment(
 		return
 	}
 
+	// Analyze general arithmetic expressions using
+	// the assignment destination as numeric context.
+	if isArithmeticExpression(stmt.Value) {
+		if !ok {
+			return
+		}
+
+		_, err := a.analyzeArithmetic(
+			stmt.Value,
+			sym.DataType,
+		)
+
+		if err != nil {
+			a.addError(
+				stmt.Value,
+				err.Error(),
+			)
+		}
+
+		return
+	}
+
 	// Preserve existing expression analysis.
 	valueType := a.analyzeExpression(stmt.Value)
 

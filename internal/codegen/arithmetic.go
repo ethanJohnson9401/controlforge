@@ -24,8 +24,7 @@ func isArithmeticExpression(expression ast.Expression) bool {
 }
 
 // programRequiresArithmeticRuntime determines whether
-// the program contains arithmetic that cannot be
-// evaluated completely during compilation.
+// any assignment requires a checked runtime operation.
 func (g *Generator) programRequiresArithmeticRuntime(
 	program *ast.Program,
 ) bool {
@@ -37,6 +36,7 @@ func (g *Generator) programRequiresArithmeticRuntime(
 		}
 
 		name := g.normalizeIdentifier(decl.Name.Value)
+
 		variableTypes[name] = decl.DataType
 	}
 
@@ -45,10 +45,6 @@ func (g *Generator) programRequiresArithmeticRuntime(
 
 		if !ok || assignment == nil ||
 			assignment.Target == nil {
-			continue
-		}
-
-		if !isArithmeticExpression(assignment.Value) {
 			continue
 		}
 
@@ -62,17 +58,66 @@ func (g *Generator) programRequiresArithmeticRuntime(
 			continue
 		}
 
-		result, err := constant.Fold(
+		if requiresCheckedArithmetic(
 			assignment.Value,
 			dataType,
-		)
-
-		if err == nil && !result.Known {
+		) {
 			return true
 		}
 	}
 
 	return false
+}
+
+// requiresCheckedArithmetic determines whether an
+// expression contains a nonconstant arithmetic
+// operation that requires runtime validation.
+func requiresCheckedArithmetic(
+	expression ast.Expression,
+	dataType string,
+) bool {
+	if !isArithmeticExpression(expression) {
+		return false
+	}
+
+	result, err := constant.Fold(
+		expression,
+		dataType,
+	)
+
+	if err != nil || result.Known {
+		return false
+	}
+
+	switch expr := expression.(type) {
+	case *ast.UnaryExpression:
+		if expr == nil {
+			return false
+		}
+
+		switch expr.Operator {
+		case "+":
+			// Unary positive does not perform arithmetic.
+			// Its operand may still require the runtime.
+			return requiresCheckedArithmetic(
+				expr.Right,
+				dataType,
+			)
+
+		case "-":
+			return true
+
+		default:
+			return false
+		}
+
+	case *ast.BinaryExpression:
+		return expr != nil &&
+			typesystem.IsArithmeticOperator(expr.Operator)
+
+	default:
+		return false
+	}
 }
 
 // generateArithmeticExpression lowers a numeric

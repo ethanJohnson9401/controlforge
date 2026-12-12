@@ -301,3 +301,66 @@ func TestRuntimeArithmeticInvalidBooleanNesting(t *testing.T) {
 		})
 	}
 }
+
+func TestRuntimeArithmeticConditionalInclusion(t *testing.T) {
+	tests := []struct {
+		expression string
+		runtime    bool
+	}{
+		{"A", false},
+		{"+A", false},
+		{"++A", false},
+		{"+++A", false},
+		{"100 + 50", false},
+		{"+(100 + 50)", false},
+		{"-150", false},
+		{"--150", false},
+		{"-A", true},
+		{"+-A", true},
+		{"-+A", true},
+		{"A + B", true},
+		{"+(A + B)", true},
+		{"++(A + B)", true},
+		{"A + (+B)", true},
+		{"A * (10 + 5)", true},
+	}
+
+	for _, test := range tests {
+		t.Run(test.expression, func(t *testing.T) {
+			result := Compile(
+				runtimeArithmeticSource(
+					"INT",
+					test.expression,
+				),
+			)
+
+			if !result.Success() {
+				t.Fatal(result.Errors)
+			}
+
+			fragments := []string{
+				"namespace cf",
+				"cf_raise_fault",
+				"static cf::Fault cf_fault",
+				"const auto cf_tmp_",
+			}
+
+			for _, fragment := range fragments {
+				included := strings.Contains(
+					result.Output,
+					fragment,
+				)
+
+				if included != test.runtime {
+					t.Errorf(
+						"expression %q: fragment %q inclusion = %t, want %t",
+						test.expression,
+						fragment,
+						included,
+						test.runtime,
+					)
+				}
+			}
+		})
+	}
+}

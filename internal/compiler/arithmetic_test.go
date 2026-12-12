@@ -79,7 +79,7 @@ func TestArithmeticConstantCompilation(t *testing.T) {
 	}
 }
 
-func TestArithmeticRuntimeNotYetSupported(t *testing.T) {
+func TestArithmeticRuntimeCompilation(t *testing.T) {
 	source := `
 PROGRAM ArithmeticTest
 
@@ -92,27 +92,32 @@ Count := Count + 1;
 END_PROGRAM
 `
 
-	checked := Check(source)
+	result := Compile(source)
 
-	if !checked.Success() {
-		t.Fatal(checked.Errors)
+	if !result.Success() {
+		t.Fatal(result.Errors)
 	}
 
-	compiled := Compile(source)
-
-	if compiled.Success() {
-		t.Fatal("runtime arithmetic compiled prematurely")
+	expected := []string{
+		"namespace cf",
+		"static cf::Fault cf_fault = cf::Fault::None;",
+		"if (cf_fault != cf::Fault::None)",
+		"const auto cf_tmp_1 = cf::add<int16_t>(cf_var_count, static_cast<int16_t>(1LL));",
+		"if (!cf_tmp_1.ok())",
+		"cf_raise_fault(cf_tmp_1.fault);",
+		"cf_var_count = cf_tmp_1.value;",
 	}
 
-	if compiled.Output != "" {
-		t.Error("failed compilation exposed output")
-	}
-
-	if !strings.Contains(
-		strings.Join(compiled.Errors, "\n"),
-		"runtime arithmetic is not yet supported",
-	) {
-		t.Fatal(compiled.Errors)
+	for _, fragment := range expected {
+		if !strings.Contains(
+			result.Output,
+			fragment,
+		) {
+			t.Errorf(
+				"missing generated fragment %q",
+				fragment,
+			)
+		}
 	}
 }
 

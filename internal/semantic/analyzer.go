@@ -109,42 +109,83 @@ func (a *Analyzer) analyzeExpression(expression ast.Expression) string {
 		return "BOOL"
 
 	case *ast.UnaryExpression:
+		// Only NOT is supported in Boolean expressions.
+		if expr.Operator != "NOT" {
+			a.addError(
+				expr,
+				fmt.Sprintf(
+					"operator %s is not supported in a Boolean expression",
+					expr.Operator,
+				),
+			)
+
+			return ""
+		}
+
 		// Recursively analyze the right operand.
 		oper := a.analyzeExpression(expr.Right)
-		// Propagate an unresolved operand type.
+
 		if oper == "" {
 			return ""
 		}
-		// Validate that the operand is BOOL.
+
+		// Boolean negation requires a BOOL operand.
 		if oper != "BOOL" {
-			msg := fmt.Sprintf("operator %s requires BOOL operand, got %s", expr.Operator, oper)
+			msg := fmt.Sprintf(
+				"operator %s requires BOOL operand, got %s",
+				expr.Operator,
+				oper,
+			)
+
 			a.addError(expr, msg)
+
 			return ""
 		}
-		// Return the resulting data type.
+
 		return "BOOL"
 
 	case *ast.BinaryExpression:
-		// Recursively analyze the left operand.
+		// Only Boolean binary operators are supported here.
+		switch expr.Operator {
+		case "AND", "OR", "XOR":
+			// Supported Boolean operators.
+
+		default:
+			a.addError(
+				expr,
+				fmt.Sprintf(
+					"operator %s is not supported in a Boolean expression",
+					expr.Operator,
+				),
+			)
+
+			return ""
+		}
+
+		// Recursively analyze both operands.
 		leftOper := a.analyzeExpression(expr.Left)
-		// Recursively analyze the right operand.
 		rightOper := a.analyzeExpression(expr.Right)
+
 		// Propagate unresolved operand types.
 		if leftOper == "" || rightOper == "" {
 			return ""
 		}
-		// Validate that both operands are BOOL.
-		if !(leftOper == "BOOL" && rightOper == "BOOL") {
-			msg := fmt.Sprintf("operator %s requires BOOL operands, got %s and %s", expr.Operator, leftOper, rightOper)
+
+		// Both operands must be BOOL.
+		if leftOper != "BOOL" || rightOper != "BOOL" {
+			msg := fmt.Sprintf(
+				"operator %s requires BOOL operands, got %s and %s",
+				expr.Operator,
+				leftOper,
+				rightOper,
+			)
+
 			a.addError(expr, msg)
+
 			return ""
 		}
-		// Return the resulting data type.
-		return "BOOL"
 
-	case nil:
-		a.errors = append(a.errors, "invalid nil expression")
-		return ""
+		return "BOOL"
 
 	case *ast.NumericLiteral:
 		a.addError(
@@ -154,9 +195,22 @@ func (a *Analyzer) analyzeExpression(expression ast.Expression) string {
 
 		return ""
 
+	case nil:
+		a.errors = append(
+			a.errors,
+			"invalid nil expression",
+		)
+
+		return ""
+
 	default:
-		msg := fmt.Sprintf("unsupported expression type %T", expression)
+		msg := fmt.Sprintf(
+			"unsupported expression type %T",
+			expression,
+		)
+
 		a.addError(expr, msg)
+
 		return ""
 	}
 }

@@ -19,6 +19,9 @@ type Generator struct {
 	hardwareConfig *hardware.Config
 
 	variableTypes map[string]string
+
+	arithmeticRuntime bool
+	temporaryCounter  int
 }
 
 func New() *Generator {
@@ -426,57 +429,85 @@ func (g *Generator) generateOutputWrite() {
 	}
 }
 
-func (g *Generator) generateLoop(statements []ast.Statement) {
+func (g *Generator) generateLoop(
+	statements []ast.Statement,
+) {
 	g.writeLine("void loop() {")
 
-	// Generate physical input reads.
+	// Prevent execution after a latched fault.
+	g.generateFaultGuard()
+
+	// Read configured physical inputs.
 	g.generateInputRead()
-	// Insert a blank line if inputs and statements exist.
-	if g.hardwareConfig != nil && len(g.hardwareConfig.Inputs) > 0 && len(statements) > 0 {
+
+	if g.hardwareConfig != nil &&
+		len(g.hardwareConfig.Inputs) > 0 &&
+		len(statements) > 0 {
 		g.writeLine("")
 	}
-	// Generate all Structured Text statements.
+
+	// Execute Structured Text statements.
 	for _, statement := range statements {
 		g.generateStatement(statement)
 	}
 
-	// Insert a blank line before outputs if
-	// inputs or statements were generated.
-	if g.hardwareConfig != nil && len(g.hardwareConfig.Outputs) > 0 && (len(statements) > 0 || len(g.hardwareConfig.Inputs) > 0) {
+	if g.hardwareConfig != nil &&
+		len(g.hardwareConfig.Outputs) > 0 &&
+		(len(statements) > 0 ||
+			len(g.hardwareConfig.Inputs) > 0) {
 		g.writeLine("")
 	}
-	// Generate physical output writes.
+
+	// Successful scans publish physical outputs.
 	g.generateOutputWrite()
 
 	g.writeLine("}")
 }
 
 func (g *Generator) generate(program *ast.Program) bool {
-	// Reset the output buffer.
 	g.output.Reset()
-	// Reset the errors slice.
+
 	g.errors = []string{}
+
 	g.variableTypes = make(map[string]string)
-	// Handle a nil program safely.
+
+	g.arithmeticRuntime = false
+	g.temporaryCounter = 0
+
 	if program == nil {
-		g.errors = append(g.errors, "invalid nil program")
+		g.errors = append(
+			g.errors,
+			"invalid nil program",
+		)
+
 		return false
 	}
-	// Generate the Arduino header.
+
+	// Determine whether any expression needs
+	// checked runtime arithmetic.
+	g.arithmeticRuntime =
+		g.programRequiresArithmeticRuntime(program)
+
 	g.writeLine("#include <Arduino.h>")
-	// Write a blank line.
 	g.writeLine("")
-	// Generate all variable declarations.
+
+	// Include runtime code only when required.
+	g.generateArithmeticRuntime()
+
 	for _, decl := range program.Declarations {
 		g.generateDeclaration(decl)
 	}
-	// Write a blank line.
+
 	g.writeLine("")
-	// Generate setup().
+
+	// Fault support must appear after declarations
+	// because output variables are referenced.
+	g.generateFaultSupport()
+
 	g.generateSetup()
-	// Generate loop().
+
 	g.generateLoop(program.Statements)
-	// Return whether generation succeeded.
+
 	return len(g.errors) == 0
 }
 
